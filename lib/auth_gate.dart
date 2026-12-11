@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_state.dart';
 
 const adminEmail = 'wagdytarek4@gmail.com';
 
@@ -48,6 +49,7 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  final fullName = TextEditingController();
   final email = TextEditingController();
   final pass = TextEditingController();
   bool signup = false;
@@ -56,14 +58,20 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    fullName.dispose();
     email.dispose();
     pass.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
+    final n = fullName.text.trim();
     final e = email.text.trim();
     final p = pass.text;
+    if (signup && n.isEmpty) {
+      setState(() => err = 'Enter your name');
+      return;
+    }
     if (e.isEmpty || p.length < 6) {
       setState(() => err = 'Enter your email and a password (6+ characters)');
       return;
@@ -77,13 +85,13 @@ class _LoginPageState extends State<LoginPage> {
         final c = await FirebaseAuth.instance
             .createUserWithEmailAndPassword(email: e, password: p);
         final u = c.user!;
-        if (!isAdminUser(u)) {
-          await FirebaseFirestore.instance.collection('users').doc(u.uid).set({
-            'email': u.email,
-            'approved': false,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        }
+        await u.updateDisplayName(n);
+        await FirebaseFirestore.instance.collection('users').doc(u.uid).set({
+          'name': n,
+          'email': u.email,
+          'approved': isAdminUser(u),
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       } else {
         await FirebaseAuth.instance
             .signInWithEmailAndPassword(email: e, password: p);
@@ -110,6 +118,13 @@ class _LoginPageState extends State<LoginPage> {
               const Text('Nursing Endorsement',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               const SizedBox(height: 24),
+              if (signup) ...[
+                TextField(
+                  controller: fullName,
+                  decoration: const InputDecoration(labelText: 'Full name'),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 controller: email,
                 keyboardType: TextInputType.emailAddress,
@@ -184,33 +199,98 @@ class AccountPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = FirebaseAuth.instance.currentUser;
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.account_circle, size: 56),
-        const SizedBox(height: 8),
-        Text(u?.email ?? ''),
-        Text(u?.emailVerified == true
-            ? 'Email verified ✅'
-            : 'Email NOT verified'),
-        const SizedBox(height: 16),
-        if (u != null && u.emailVerified != true)
-          FilledButton(
-            onPressed: () async {
-              await u.sendEmailVerification();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Verification email sent')));
-              }
-            },
-            child: const Text('Send verification email'),
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              CircleAvatar(
+                radius: 30,
+                child: Text(appState.currentInitial,
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(height: 10),
+              Text(appState.currentUserName,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(u?.email ?? '', style: const TextStyle(color: Colors.grey)),
+              const SizedBox(height: 6),
+              Text(u?.emailVerified == true
+                  ? 'Email verified ✅'
+                  : 'Email NOT verified'),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final ctrl = TextEditingController(text: appState.currentUserName);
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: const Text('Display name'),
+                      content: TextField(
+                        controller: ctrl,
+                        autofocus: true,
+                        decoration: const InputDecoration(labelText: 'Your name'),
+                      ),
+                      actions: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(d, false),
+                            child: const Text('Cancel')),
+                        FilledButton(
+                            onPressed: () => Navigator.pop(d, true),
+                            child: const Text('Save')),
+                      ],
+                    ),
+                  );
+                  if (ok == true && ctrl.text.trim().isNotEmpty) {
+                    await appState.updateDisplayName(ctrl.text.trim());
+                  }
+                },
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Change display name'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final res = await appState.requestNotificationPermission();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(res == 'granted'
+                            ? 'Phone/browser notifications enabled!'
+                            : 'Notification status: $res')));
+                  }
+                },
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: Text(appState.notificationPermission == 'granted'
+                    ? 'Notifications enabled ✅'
+                    : 'Enable phone notifications'),
+              ),
+              const SizedBox(height: 8),
+              if (u != null && u.emailVerified != true)
+                FilledButton(
+                  onPressed: () async {
+                    await u.sendEmailVerification();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Verification email sent')));
+                    }
+                  },
+                  child: const Text('Send verification email'),
+                ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await appState.stop();
+                  await FirebaseAuth.instance.signOut();
+                },
+                icon: const Icon(Icons.logout),
+                label: const Text('Sign out'),
+              ),
+            ]),
           ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => FirebaseAuth.instance.signOut(),
-          icon: const Icon(Icons.logout),
-          label: const Text('Sign out'),
         ),
-      ]),
+      ),
     );
   }
 }
@@ -252,7 +332,9 @@ class ApprovalsPage extends StatelessWidget {
             for (final d in docs)
               Card(
                 child: ListTile(
-                  title: Text('${d.data()['email']}'),
+                  title: Text((d.data()['name'] ?? '').toString().isNotEmpty
+                      ? '${d.data()['name']} (${d.data()['email']})'
+                      : '${d.data()['email']}'),
                   subtitle: Text(d.data()['approved'] == true
                       ? 'Approved'
                       : 'Waiting for approval'),

@@ -1,5 +1,6 @@
 import 'medicus_theme.dart';
 import 'dart:convert';
+import 'app_state.dart';
 import 'auth_gate.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -60,10 +61,28 @@ class App extends StatelessWidget {
           child: StreamBuilder<User?>(
             stream: FirebaseAuth.instance.authStateChanges(),
             builder: (context, snap) {
-              final admin = isAdminUser(snap.data);
+              final user = snap.data;
+              if (user == null) {
+                appState.stop();
+              }
+              final admin = isAdminUser(user);
               return MedicusShell(
-                key: ValueKey(admin),
+                key: ValueKey('${admin}_${user?.uid ?? ''}'),
                 appName: 'Nursing Endorsement',
+                onOpenFollowUpPatient: (patientId) {
+                  for (final p in patientStore.items) {
+                    if (p.id == patientId) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              PatientDetailPage(p: p, initialTab: 13),
+                        ),
+                      );
+                      break;
+                    }
+                  }
+                },
                 items: [
                   NavItem(Icons.groups_outlined, 'Patients', PatientListPage()),
                   if (admin)
