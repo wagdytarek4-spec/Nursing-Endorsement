@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nicu_endorse/models/audit_entry.dart';
 import 'package:nicu_endorse/models/patient.dart';
 import 'package:nicu_endorse/models/user_role.dart';
+import 'package:nicu_endorse/state/app_state.dart';
 import 'package:nicu_endorse/state/patient_store.dart';
 
 void main() {
@@ -160,6 +161,81 @@ void main() {
       expect(writeCalls, 1);
       expect(audits.single.action, AuditAction.archive);
       chargeStore.dispose();
+    });
+  });
+
+  group('Per-user department access control', () {
+    test('resolves allDepts for admins/bootstrap and defaults legacy approved users to nicu', () {
+      final adminAccess = AppState.resolveDepartmentAccess(
+        {'approved': true, 'role': 'admin'},
+        role: UserRole.admin,
+        isBootstrapAdmin: false,
+      );
+      expect(adminAccess.allDepts, isTrue);
+
+      final legacyNurse = AppState.resolveDepartmentAccess(
+        {'approved': true, 'role': 'nurse'},
+        role: UserRole.nurse,
+        isBootstrapAdmin: false,
+      );
+      expect(legacyNurse.allDepts, isFalse);
+      expect(legacyNurse.allowedDepts, ['nicu']);
+
+      final pendingUser = AppState.resolveDepartmentAccess(
+        {'approved': false, 'role': 'nurse'},
+        role: UserRole.nurse,
+        isBootstrapAdmin: false,
+      );
+      expect(pendingUser.allDepts, isFalse);
+      expect(pendingUser.allowedDepts, isEmpty);
+
+      final scopedCharge = AppState.resolveDepartmentAccess(
+        {
+          'approved': true,
+          'role': 'charge_nurse',
+          'allDepts': false,
+          'allowedDepts': ['nicu', 'picu'],
+        },
+        role: UserRole.chargeNurse,
+        isBootstrapAdmin: false,
+      );
+      expect(scopedCharge.allDepts, isFalse);
+      expect(scopedCharge.allowedDepts, ['nicu', 'picu']);
+    });
+
+    test('blocks PatientStore writes or transfers to unauthorized departments', () async {
+      var writeCalls = 0;
+      final store = PatientStore(
+        customWriter: (_, _) async => writeCalls++,
+        currentUserNameProvider: () => 'Charge Nurse',
+        currentUidProvider: () => 'uid_charge',
+        currentRoleProvider: () => UserRole.chargeNurse,
+        canAccessDepartmentProvider: (deptId) => deptId == 'nicu',
+        reminderSyncCallback: (_) {},
+      );
+
+      final picuPatient = Patient('p_picu', {'name': 'Baby P', 'deptId': 'picu'});
+      final nicuPatient = Patient('p_nicu', {'name': 'Baby N', 'deptId': 'nicu'});
+      store.applyRemoteSnapshot([picuPatient, nicuPatient]);
+
+      // Editing a PICU patient is blocked
+      store.updateField(picuPatient, 'history', 'blocked', immediate: true);
+      await store.flushAll();
+      expect(writeCalls, 0);
+      expect(store.lastError, contains('access'));
+
+      // Transferring a NICU patient to PICU is blocked
+      store.updateField(nicuPatient, 'deptId', 'picu', immediate: true);
+      await store.flushAll();
+      expect(writeCalls, 0);
+      expect(store.lastError, contains('target department'));
+
+      // Editing NICU patient succeeds
+      store.updateField(nicuPatient, 'history', 'Stable', immediate: true);
+      await store.flushAll();
+      expect(writeCalls, 1);
+
+      store.dispose();
     });
   });
 }

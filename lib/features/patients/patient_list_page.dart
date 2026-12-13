@@ -147,6 +147,8 @@ class _PatientListPageState extends State<PatientListPage> {
         final deptId = appState.selectedDeptId;
         final deptName = appState.selectedDeptName;
         final isNicu = deptId == AppState.defaultDeptId;
+        final noDeptAssigned =
+            !appState.allDeptsAccess && appState.accessibleDepartments.isEmpty;
 
         final deptPatients = patientStore.forDepartment(deptId);
         final activePatients = deptPatients.where((p) => !p.isArchived).toList();
@@ -287,7 +289,7 @@ class _PatientListPageState extends State<PatientListPage> {
                       icon: const Icon(Icons.copy_all_outlined, size: 17),
                       label: const Text('Copy Shift SBAR'),
                     ),
-                  if (appState.canEditPatients)
+                  if (appState.canEditPatients && !noDeptAssigned)
                     FilledButton.icon(
                       onPressed: _newCase,
                       icon: const Icon(Icons.add, size: 18),
@@ -399,7 +401,18 @@ class _PatientListPageState extends State<PatientListPage> {
                 ),
               ],
             ),
-            if (!patientStore.loaded)
+            if (noDeptAssigned)
+              Padding(
+                padding: const EdgeInsets.only(top: 60),
+                child: Center(
+                  child: Text(
+                    'No departments assigned to your account yet. Contact an admin to enable department access.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: mutedColor),
+                  ),
+                ),
+              )
+            else if (!patientStore.loaded)
               const Padding(
                 padding: EdgeInsets.only(top: 60),
                 child: Center(child: CircularProgressIndicator()),

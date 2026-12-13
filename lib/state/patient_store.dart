@@ -26,11 +26,14 @@ class PatientStore extends ChangeNotifier {
   final String Function() _currentUserNameProvider;
   final String Function() _currentUidProvider;
   final UserRole Function() _currentRoleProvider;
+  final bool Function(String deptId) _canAccessDepartmentProvider;
   final void Function(List<Map<String, dynamic>>)? reminderSyncCallback;
 
   List<Patient> items = [];
   bool loaded = false;
   bool _started = false;
+  String? _activeScopeKey;
+  VoidCallback? _appStateListener;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
   String? lastError;
   SaveStatus saveStatus = SaveStatus.idle;
@@ -58,13 +61,16 @@ class PatientStore extends ChangeNotifier {
     String Function()? currentUserNameProvider,
     String Function()? currentUidProvider,
     UserRole Function()? currentRoleProvider,
+    bool Function(String deptId)? canAccessDepartmentProvider,
     this.reminderSyncCallback,
   })  : _currentUserNameProvider =
             currentUserNameProvider ?? (() => appState.currentUserName),
         _currentUidProvider =
             currentUidProvider ?? (() => appState.currentUid),
         _currentRoleProvider =
-            currentRoleProvider ?? (() => appState.currentRole);
+            currentRoleProvider ?? (() => appState.currentRole),
+        _canAccessDepartmentProvider = canAccessDepartmentProvider ??
+            ((deptId) => appState.canAccessDepartment(deptId));
 
   CollectionReference<Map<String, dynamic>> get _col =>
       FirebaseFirestore.instance.collection('patients');
@@ -230,10 +236,38 @@ class PatientStore extends ChangeNotifier {
     appState.onBeforeUnload = () {
       flushAll();
     };
-    _subscription = _col.snapshots().listen((snap) {
+    _appStateListener ??= () {
+      if (_started && _activeScopeKey != appState.departmentScopeKey) {
+        _subscribeForCurrentScope();
+      }
+    };
+    appState.addListener(_appStateListener!);
+    _subscribeForCurrentScope();
+  }
+
+  void _subscribeForCurrentScope() {
+    _subscription?.cancel();
+    _subscription = null;
+    final scopeKey = appState.departmentScopeKey;
+    _activeScopeKey = scopeKey;
+
+    if (!appState.allDeptsAccess && appState.allowedDeptIds.isEmpty) {
+      applyRemoteSnapshot(const []);
+      return;
+    }
+
+    Query<Map<String, dynamic>> query = _col;
+    if (!appState.allDeptsAccess) {
+      final allowed = appState.allowedDeptIds;
+      if (allowed.length <= 30) {
+        query = _col.where('deptId', whereIn: allowed);
+      }
+    }
+
+    _subscription = query.snapshots().listen((snap) {
       final incoming = <Patient>[
         for (final d in snap.docs) Patient.fromFirestore(d.id, d.data()),
-      ];
+      ].where((p) => _canAccessDepartmentProvider(p.deptId)).toList();
       applyRemoteSnapshot(incoming);
     }, onError: (Object error) {
       loaded = true;
@@ -265,8 +299,13 @@ class PatientStore extends ChangeNotifier {
 
   Future<void> stop() async {
     await flushAll();
+    if (_appStateListener != null) {
+      appState.removeListener(_appStateListener!);
+      _appStateListener = null;
+    }
     await _subscription?.cancel();
     _subscription = null;
+    _activeScopeKey = null;
     _started = false;
     loaded = false;
     items = [];
@@ -311,6 +350,17 @@ class PatientStore extends ChangeNotifier {
     }
     if (fields.containsKey('archived') && !role.canArchivePatients) {
       lastError = 'Only Charge Nurse or Admin can archive/restore cases.';
+      notifyListeners();
+      return;
+    }
+    if (!_canAccessDepartmentProvider(patient.deptId)) {
+      lastError = 'You do not have access to this department.';
+      notifyListeners();
+      return;
+    }
+    final nextDept = fields['deptId'];
+    if (nextDept != null && !_canAccessDepartmentProvider(nextDept)) {
+      lastError = 'You do not have access to the target department.';
       notifyListeners();
       return;
     }
@@ -514,6 +564,11 @@ class PatientStore extends ChangeNotifier {
     final deptId = (data['deptId'] ?? '').trim().isEmpty
         ? appState.selectedDeptId
         : data['deptId']!.trim();
+    if (!_canAccessDepartmentProvider(deptId)) {
+      lastError = 'You do not have access to add cases in this department.';
+      notifyListeners();
+      return null;
+    }
     final fullData = <String, String>{
       ...data,
       'deptId': deptId,
@@ -566,6 +621,11 @@ class PatientStore extends ChangeNotifier {
     final role = _currentRoleProvider();
     if (!role.canDeletePatients) {
       lastError = 'Only Charge Nurse or Admin can delete patient cases.';
+      notifyListeners();
+      return;
+    }
+    if (!_canAccessDepartmentProvider(p.deptId)) {
+      lastError = 'You do not have access to delete cases in this department.';
       notifyListeners();
       return;
     }
@@ -625,6 +685,10 @@ class PatientStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_appStateListener != null) {
+      appState.removeListener(_appStateListener!);
+      _appStateListener = null;
+    }
     _subscription?.cancel();
     _savedIndicatorTimer?.cancel();
     for (final t in _debounceTimers.values) {

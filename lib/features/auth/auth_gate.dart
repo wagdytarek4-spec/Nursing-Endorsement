@@ -158,6 +158,8 @@ class _LoginPageState extends State<LoginPage> {
           'role': bootstrap
               ? UserRole.admin.storageKey
               : UserRole.nurse.storageKey,
+          'allDepts': bootstrap,
+          'allowedDepts': <String>[],
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } else {
@@ -307,9 +309,23 @@ class AccountPage extends StatelessWidget {
                 RoleBadge(role),
                 const SizedBox(height: 6),
                 Text(
+                  appState.allDeptsAccess
+                      ? 'Departments: All Departments'
+                      : appState.accessibleDepartments.isEmpty
+                          ? 'Departments: None assigned'
+                          : 'Departments: ${appState.accessibleDepartments.map((d) => d.name).join(', ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: MC.blue,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
                   role.description,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: MC.muted),
+                  style: TextStyle(fontSize: 12, color: MC.mutedOf(context)),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -516,107 +532,208 @@ class _StaffAccessCard extends StatelessWidget {
       data['role']?.toString(),
       isBootstrapAdmin: isOwner,
     );
+    final access = AppState.resolveDepartmentAccess(
+      data,
+      role: role,
+      isBootstrapAdmin: isOwner,
+    );
+    final allDepts = access.allDepts;
+    final allowedDepts = access.allowedDepts;
+    final hasDeptAccess =
+        isOwner || role == UserRole.admin || allDepts || allowedDepts.isNotEmpty;
+    final depts = appState.departments;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 220),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(
-                        child: Text(
-                          name.isNotEmpty ? '$name ($email)' : email,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 220),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(
+                            child: Text(
+                              name.isNotEmpty ? '$name ($email)' : email,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          RoleBadge(role),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(
+                          isOwner
+                              ? 'Primary Admin (Protected)'
+                              : approved
+                                  ? 'Approved'
+                                  : 'Waiting for approval',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: approved || isOwner
+                                ? const Color(0xFF157A5B)
+                                : const Color(0xFFB45309),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      RoleBadge(role),
-                    ]),
-                    const SizedBox(height: 4),
-                    Text(
-                      isOwner
-                          ? 'Primary Admin (Protected)'
-                          : approved
-                              ? 'Approved'
-                              : 'Waiting for approval',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: approved || isOwner
-                            ? const Color(0xFF157A5B)
-                            : const Color(0xFFB45309),
-                        fontWeight: FontWeight.w500,
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (!isOwner)
+                        SizedBox(
+                          width: 155,
+                          child: DropdownButtonFormField<UserRole>(
+                            initialValue: role,
+                            isDense: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Role',
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                            ),
+                            items: [
+                              for (final r in UserRole.values)
+                                DropdownMenuItem(
+                                    value: r, child: Text(r.label)),
+                            ],
+                            onChanged: (nextRole) async {
+                              if (nextRole == null || nextRole == role) return;
+                              final err = await appState.updateUserRole(
+                                  doc.id, nextRole);
+                              if (err != null && context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(content: Text(err)));
+                              }
+                            },
+                          ),
+                        ),
+                      if (!isOwner && !approved)
+                        FilledButton(
+                          onPressed: !hasDeptAccess
+                              ? null
+                              : () => doc.reference.update({
+                                    'approved': true,
+                                    'role': role.storageKey,
+                                    'allDepts': allDepts,
+                                    'allowedDepts':
+                                        allDepts ? <String>[] : allowedDepts,
+                                  }),
+                          child: const Text('Approve'),
+                        ),
+                      if (!isOwner && approved)
+                        OutlinedButton(
+                          onPressed: () =>
+                              doc.reference.update({'approved': false}),
+                          child: const Text('Revoke'),
+                        ),
+                      if (!isOwner)
+                        IconButton(
+                          tooltip: 'Delete account request',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => doc.reference.delete(),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              const Divider(height: 18),
+              Text(
+                'Department Access',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: MC.mutedOf(context),
                 ),
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (!isOwner)
-                    SizedBox(
-                      width: 155,
-                      child: DropdownButtonFormField<UserRole>(
-                        initialValue: role,
-                        isDense: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Role',
-                          contentPadding:
-                              EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
-                        items: [
-                          for (final r in UserRole.values)
-                            DropdownMenuItem(value: r, child: Text(r.label)),
-                        ],
-                        onChanged: (nextRole) async {
-                          if (nextRole == null || nextRole == role) return;
-                          final err =
-                              await appState.updateUserRole(doc.id, nextRole);
+              const SizedBox(height: 6),
+              if (isOwner || role == UserRole.admin)
+                const Wrap(children: [
+                  FilterChip(
+                    label: Text('All Departments (Admin)'),
+                    selected: true,
+                    onSelected: null,
+                  ),
+                ])
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    FilterChip(
+                      label: const Text('All Departments'),
+                      selected: allDepts,
+                      onSelected: (checked) async {
+                        final err = await appState.updateUserDepartmentAccess(
+                          doc.id,
+                          allDepts: checked,
+                          allowedDepts: checked
+                              ? const []
+                              : (allowedDepts.isNotEmpty
+                                  ? allowedDepts
+                                  : [AppState.defaultDeptId]),
+                        );
+                        if (err != null && context.mounted) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(SnackBar(content: Text(err)));
+                        }
+                      },
+                    ),
+                    for (final dept in depts)
+                      FilterChip(
+                        label: Text(dept.name),
+                        selected: allDepts || allowedDepts.contains(dept.id),
+                        onSelected: (checked) async {
+                          final next = allDepts
+                              ? depts.map((d) => d.id).toSet()
+                              : allowedDepts.toSet();
+                          if (checked) {
+                            next.add(dept.id);
+                          } else {
+                            next.remove(dept.id);
+                          }
+                          final err = await appState.updateUserDepartmentAccess(
+                            doc.id,
+                            allDepts: false,
+                            allowedDepts: next.toList(),
+                          );
                           if (err != null && context.mounted) {
                             ScaffoldMessenger.of(context)
                                 .showSnackBar(SnackBar(content: Text(err)));
                           }
                         },
                       ),
+                  ],
+                ),
+              if (!isOwner && !approved && !hasDeptAccess)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Select at least 1 department above before approving this account.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFFB45309),
+                      fontWeight: FontWeight.w600,
                     ),
-                  if (!isOwner && !approved)
-                    FilledButton(
-                      onPressed: () => doc.reference.update({
-                        'approved': true,
-                        'role': role.storageKey,
-                      }),
-                      child: const Text('Approve'),
-                    ),
-                  if (!isOwner && approved)
-                    OutlinedButton(
-                      onPressed: () =>
-                          doc.reference.update({'approved': false}),
-                      child: const Text('Revoke'),
-                    ),
-                  if (!isOwner)
-                    IconButton(
-                      tooltip: 'Delete account request',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => doc.reference.delete(),
-                    ),
-                ],
-              ),
+                  ),
+                ),
             ],
           ),
         ),

@@ -101,7 +101,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
   Future<void> _editInfo(Patient p) async {
     String selectedStatus = p.status;
     String selectedDept = p.deptId;
-    final depts = appState.departments;
+    final depts = appState.accessibleDepartments;
 
     await showDialog<void>(
       context: context,

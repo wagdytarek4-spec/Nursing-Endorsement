@@ -38,6 +38,8 @@ class AppState extends ChangeNotifier {
   String? _uid;
   String _userName = '';
   UserRole _role = UserRole.nurse;
+  bool _allDepts = false;
+  List<String> _allowedDeptIds = const [defaultDeptId];
   final ValueNotifier<AppThemePreference> themeNotifier =
       ValueNotifier<AppThemePreference>(AppThemePreference.light);
   AppThemePreference get themePreference => themeNotifier.value;
@@ -137,6 +139,62 @@ class AppState extends ChangeNotifier {
   bool get canDeletePatients => currentRole.canDeletePatients;
   bool get isReadOnly => currentRole.isReadOnly;
 
+  bool get allDeptsAccess => isAdmin || _allDepts;
+
+  List<String> get allowedDeptIds =>
+      allDeptsAccess ? departments.map((d) => d.id).toList() : _allowedDeptIds;
+
+  List<Department> get accessibleDepartments {
+    if (allDeptsAccess) return departments;
+    final allowed = _allowedDeptIds.toSet();
+    return departments.where((d) => allowed.contains(d.id)).toList();
+  }
+
+  bool canAccessDepartment(String deptId) {
+    if (allDeptsAccess) return true;
+    final normalized = deptId.trim().isEmpty ? defaultDeptId : deptId.trim();
+    return _allowedDeptIds.contains(normalized);
+  }
+
+  /// Stable signature used by [PatientStore] to re-subscribe when department
+  /// access changes for the signed-in user.
+  String get departmentScopeKey {
+    if (allDeptsAccess) return '*';
+    final sorted = [..._allowedDeptIds]..sort();
+    return sorted.join(',');
+  }
+
+  /// Pure helper for resolving effective department access from a user document.
+  static ({bool allDepts, List<String> allowedDepts}) resolveDepartmentAccess(
+    Map<String, dynamic>? userData, {
+    required UserRole role,
+    required bool isBootstrapAdmin,
+  }) {
+    if (isBootstrapAdmin || role == UserRole.admin) {
+      return (allDepts: true, allowedDepts: const []);
+    }
+    if (userData == null) {
+      return (allDepts: false, allowedDepts: const [defaultDeptId]);
+    }
+    if (userData['allDepts'] == true) {
+      return (allDepts: true, allowedDepts: const []);
+    }
+    final rawAllowed = userData['allowedDepts'];
+    if (rawAllowed is List) {
+      final cleaned = rawAllowed
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toSet()
+          .toList();
+      return (allDepts: false, allowedDepts: cleaned);
+    }
+    // Legacy approved accounts without explicit `allowedDepts` default to NICU.
+    if (userData['approved'] == true) {
+      return (allDepts: false, allowedDepts: const [defaultDeptId]);
+    }
+    return (allDepts: false, allowedDepts: const []);
+  }
+
   String get currentUserName {
     if (_userName.trim().isNotEmpty) return _userName.trim();
     final dn = FirebaseAuth.instance.currentUser?.displayName ?? '';
@@ -172,6 +230,9 @@ class AppState extends ChangeNotifier {
     _started = true;
     _uid = user.uid;
     _role = isBootstrapAdmin(user) ? UserRole.admin : UserRole.nurse;
+    _allDepts = _role == UserRole.admin;
+    _allowedDeptIds =
+        _allDepts ? const [] : const [defaultDeptId];
 
     _prefs = await SharedPreferences.getInstance();
     _loadLocalSeen();
@@ -179,7 +240,7 @@ class AppState extends ChangeNotifier {
 
     final db = FirebaseFirestore.instance;
 
-    // 1. User profile, RBAC role & seen state
+    // 1. User profile, RBAC role, department access & seen state
     _userSub = db.collection('users').doc(user.uid).snapshots().listen((doc) {
       final data = doc.data();
       if (data != null) {
@@ -189,6 +250,14 @@ class AppState extends ChangeNotifier {
           data['role']?.toString(),
           isBootstrapAdmin: isBootstrapAdmin(user),
         );
+        final access = resolveDepartmentAccess(
+          data,
+          role: _role,
+          isBootstrapAdmin: isBootstrapAdmin(user),
+        );
+        _allDepts = access.allDepts;
+        _allowedDeptIds = access.allowedDepts;
+
         final rawSeen = data['seen'];
         if (rawSeen is Map) {
           for (final entry in rawSeen.entries) {
@@ -201,7 +270,11 @@ class AppState extends ChangeNotifier {
         }
       } else {
         _role = isBootstrapAdmin(user) ? UserRole.admin : UserRole.nurse;
+        _allDepts = _role == UserRole.admin;
+        _allowedDeptIds =
+            _allDepts ? const [] : const [defaultDeptId];
       }
+      _ensureSelectedDeptAccessible();
       notifyListeners();
     }, onError: (_) {});
 
@@ -230,14 +303,13 @@ class AppState extends ChangeNotifier {
             : a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
       departments = list;
-      if (!departments.any((d) => d.id == selectedDeptId)) {
-        selectedDeptId = defaultDeptId;
-      }
+      _ensureSelectedDeptAccessible();
       notifyListeners();
     }, onError: (_) {
       departments = const [
         Department(id: defaultDeptId, name: defaultDeptName, order: 0),
       ];
+      _ensureSelectedDeptAccessible();
       notifyListeners();
     });
 
@@ -294,6 +366,8 @@ class AppState extends ChangeNotifier {
     _uid = null;
     _userName = '';
     _role = UserRole.nurse;
+    _allDepts = false;
+    _allowedDeptIds = const [defaultDeptId];
     _seenMap = {};
     onlineUsers = [];
     activeAlerts = [];
@@ -340,13 +414,66 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<String?> updateUserDepartmentAccess(
+    String targetUid, {
+    required bool allDepts,
+    required List<String> allowedDepts,
+  }) async {
+    if (!canManageUsers) return 'Only admins can change department access';
+    final cleaned = allowedDepts
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(targetUid).set({
+        'allDepts': allDepts,
+        'allowedDepts': allDepts ? <String>[] : cleaned,
+      }, SetOptions(merge: true));
+      return null;
+    } catch (e) {
+      return 'Could not update department access: $e';
+    }
+  }
+
+  void _ensureSelectedDeptAccessible() {
+    final accessible = accessibleDepartments;
+    if (accessible.isEmpty) return;
+    if (!accessible.any((d) => d.id == selectedDeptId)) {
+      selectedDeptId = accessible.first.id;
+    }
+  }
+
   void selectDepartment(String deptId) {
+    if (!canAccessDepartment(deptId)) return;
     if (selectedDeptId == deptId) return;
     selectedDeptId = deptId;
     _currentPageLabel = 'Patients ($selectedDeptName)';
     _currentPatientId = '';
     _updatePresence(online: true);
     notifyListeners();
+  }
+
+  Future<String?> deleteDepartment(String deptId) async {
+    if (!canManageDepartments) return 'Only admins can delete departments';
+    if (deptId == defaultDeptId) {
+      return 'Cannot delete the default NICU department';
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('departments')
+          .doc(deptId)
+          .delete();
+      if (selectedDeptId == deptId) {
+        selectedDeptId = defaultDeptId;
+        _currentPageLabel = 'Patients ($selectedDeptName)';
+        _updatePresence(online: true);
+      }
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return 'Could not delete department: $e';
+    }
   }
 
   Future<String?> addDepartment(String rawName) async {

@@ -46,19 +46,46 @@ service cloud.firestore {
       return isApproved() && userRole() in ['admin', 'charge_nurse', 'nurse'];
     }
 
-    // Staff accounts, approval flags, RBAC roles, and per-user seen markers.
+    function hasAllDepts() {
+      return isAdmin()
+        || (hasUserDoc() && ('allDepts' in userDoc()) && userDoc().allDepts == true);
+    }
+
+    function allowedDepts() {
+      return hasUserDoc() && ('allowedDepts' in userDoc())
+        ? userDoc().allowedDepts
+        : ['nicu'];
+    }
+
+    function canAccessDept(deptId) {
+      return isApproved() && (hasAllDepts() || (deptId in allowedDepts()));
+    }
+
+    function patientDept(data) {
+      return ('deptId' in data) && data.deptId != '' ? data.deptId : 'nicu';
+    }
+
+    function parentPatientDept(patientId) {
+      return patientDept(get(/databases/$(database)/documents/patients/$(patientId)).data);
+    }
+
+    // Staff accounts, approval flags, RBAC roles, department access, and seen markers.
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
 
-      // New accounts cannot self-approve or self-escalate beyond the default nurse role.
+      // New accounts cannot self-approve, self-escalate role, or grant themselves departments.
       allow create: if isBootstrapAdmin()
         || (isSignedIn()
             && request.auth.uid == uid
             && request.resource.data.approved == false
             && (!('role' in request.resource.data)
-                || request.resource.data.role == 'nurse'));
+                || request.resource.data.role == 'nurse')
+            && (!('allDepts' in request.resource.data)
+                || request.resource.data.allDepts == false)
+            && (!('allowedDepts' in request.resource.data)
+                || request.resource.data.allowedDepts.size() == 0));
 
-      // Admins manage approvals & roles; regular users can only update their own name/email/seen map.
+      // Admins manage approvals, roles, and department access; regular users only update name/email/seen.
       allow update: if isAdmin()
         || (isSignedIn()
             && request.auth.uid == uid
@@ -80,33 +107,41 @@ service cloud.firestore {
       allow create, update, delete: if isApproved() && request.auth.uid == uid;
     }
 
-    // Patient endorsement records
+    // Patient endorsement records (isolated per department access)
     match /patients/{patientId} {
-      allow read: if isApproved();
-      allow create: if canEditClinical();
+      allow read: if canAccessDept(patientDept(resource.data));
+      allow create: if canEditClinical()
+        && canAccessDept(patientDept(request.resource.data));
       allow update: if canEditClinical()
+        && canAccessDept(patientDept(resource.data))
+        && canAccessDept(patientDept(request.resource.data))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['archived'])
             || isChargeOrAdmin());
-      allow delete: if isChargeOrAdmin();
+      allow delete: if isChargeOrAdmin()
+        && canAccessDept(patientDept(resource.data));
 
       // Immutable clinical audit trail (append-only; cannot be modified or deleted).
       match /audit_log/{entryId} {
-        allow read: if isApproved();
+        allow read: if canAccessDept(parentPatientDept(patientId));
         allow create: if canEditClinical()
+          && canAccessDept(parentPatientDept(patientId))
           && request.resource.data.byUid == request.auth.uid;
         allow update, delete: if false;
       }
 
       // Structured ISBAR shift handovers (created by outgoing nurse, co-signed by incoming nurse).
       match /handovers/{handoverId} {
-        allow read: if isApproved();
+        allow read: if canAccessDept(parentPatientDept(patientId));
         allow create: if canEditClinical()
+          && canAccessDept(parentPatientDept(patientId))
           && request.resource.data.fromUid == request.auth.uid;
         allow update: if canEditClinical()
+          && canAccessDept(parentPatientDept(patientId))
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['toName', 'toUid', 'acknowledgedAt'])
           && request.resource.data.toUid == request.auth.uid;
-        allow delete: if isChargeOrAdmin();
+        allow delete: if isChargeOrAdmin()
+          && canAccessDept(parentPatientDept(patientId));
       }
     }
 

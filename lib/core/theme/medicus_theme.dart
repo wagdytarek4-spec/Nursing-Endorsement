@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app_env.dart';
+import '../../models/department.dart';
 import '../../state/app_state.dart';
 
 class MC {
@@ -215,6 +216,35 @@ class _MedicusShellState extends State<MedicusShell> {
       ),
     );
     ctrl.dispose();
+  }
+
+  Future<void> _confirmDeleteDepartment(Department dept) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Delete "${dept.name}"?'),
+        content: const Text(
+          'This removes the department from the sidebar. Make sure no active patients remain in it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final err = await appState.deleteDepartment(dept.id);
+      if (err != null && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
+      }
+    }
   }
 
   void _showOnlineUsersDialog() {
@@ -435,6 +465,8 @@ class _MedicusShellState extends State<MedicusShell> {
           },
           onAddDepartment:
               appState.canManageDepartments ? _showAddDepartmentDialog : null,
+          onDeleteDepartment:
+              appState.canManageDepartments ? _confirmDeleteDepartment : null,
         );
 
         return Scaffold(
@@ -612,6 +644,7 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<int> onTap;
   final ValueChanged<String> onSelectDepartment;
   final VoidCallback? onAddDepartment;
+  final ValueChanged<Department>? onDeleteDepartment;
 
   const _Sidebar({
     required this.name,
@@ -620,11 +653,12 @@ class _Sidebar extends StatelessWidget {
     required this.onTap,
     required this.onSelectDepartment,
     this.onAddDepartment,
+    this.onDeleteDepartment,
   });
 
   @override
   Widget build(BuildContext context) {
-    final depts = appState.departments;
+    final depts = appState.accessibleDepartments;
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -744,9 +778,27 @@ class _Sidebar extends StatelessWidget {
                             : FontWeight.w400,
                       ),
                     ),
-                    trailing: appState.selectedDeptId == dept.id
-                        ? const Icon(Icons.check, color: Colors.white, size: 16)
-                        : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (appState.selectedDeptId == dept.id)
+                          const Icon(Icons.check,
+                              color: Colors.white, size: 16),
+                        if (onDeleteDepartment != null &&
+                            dept.id != AppState.defaultDeptId)
+                          IconButton(
+                            tooltip: 'Delete ${dept.name}',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            icon: const Icon(Icons.delete_outline,
+                                color: Colors.white70, size: 16),
+                            onPressed: () => onDeleteDepartment!(dept),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
