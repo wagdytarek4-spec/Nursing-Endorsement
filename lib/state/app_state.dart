@@ -1,96 +1,47 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'auth_gate.dart';
+import '../core/auth_helpers.dart';
+import '../core/platform/web_platform.dart' as web_platform;
+import '../models/department.dart';
+import '../models/patient.dart';
+import '../models/user_role.dart';
 
-class Department {
-  final String id;
-  final String name;
-  final int order;
-  const Department({required this.id, required this.name, this.order = 0});
-}
+enum AppThemePreference {
+  light('light', 'Light'),
+  dark('dark', 'Dark (Night Shift)'),
+  system('system', 'System');
 
-class PresenceUser {
-  final String uid;
-  final String name;
-  final String email;
-  final String deptId;
-  final String deptName;
-  final String pageLabel;
-  final String patientId;
-  final int lastSeenMs;
-  final bool online;
+  final String key;
+  final String label;
+  const AppThemePreference(this.key, this.label);
 
-  const PresenceUser({
-    required this.uid,
-    required this.name,
-    required this.email,
-    required this.deptId,
-    required this.deptName,
-    required this.pageLabel,
-    required this.patientId,
-    required this.lastSeenMs,
-    required this.online,
-  });
-
-  bool get isActive {
-    if (!online) return false;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    return (now - lastSeenMs) <= 75000;
+  static AppThemePreference fromString(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in AppThemePreference.values) {
+      if (v.key == clean) return v;
+    }
+    return AppThemePreference.light;
   }
-}
-
-class FollowUpAlert {
-  final String id;
-  final String patientId;
-  final String patientName;
-  final String note;
-  final int dueAtMs;
-  final int remindBeforeMin;
-  final String createdBy;
-
-  const FollowUpAlert({
-    required this.id,
-    required this.patientId,
-    required this.patientName,
-    required this.note,
-    required this.dueAtMs,
-    required this.remindBeforeMin,
-    required this.createdBy,
-  });
-
-  int get triggerAtMs => dueAtMs - (remindBeforeMin * 60000);
-  bool get isOverdue => DateTime.now().millisecondsSinceEpoch >= dueAtMs;
-
-  String get remainingText {
-    final diffMin = ((dueAtMs - DateTime.now().millisecondsSinceEpoch) / 60000).round();
-    if (diffMin < 0) return 'Overdue by ${-diffMin} min';
-    if (diffMin == 0) return 'Due now';
-    if (diffMin < 60) return 'Due in $diffMin min';
-    final h = diffMin ~/ 60;
-    final m = diffMin % 60;
-    return m == 0 ? 'Due in ${h}h' : 'Due in ${h}h ${m}m';
-  }
-}
-
-class FieldMeta {
-  final String by;
-  final String byUid;
-  final int at;
-  const FieldMeta({required this.by, required this.byUid, required this.at});
 }
 
 class AppState extends ChangeNotifier {
-  static const defaultDeptId = 'nicu';
+  static const defaultDeptId = defaultDepartmentId;
   static const defaultDeptName = 'NICU';
+  static const _themePrefKey = 'app_theme_preference';
 
   bool _started = false;
+  bool _prefsLoaded = false;
   String? _uid;
   String _userName = '';
+  UserRole _role = UserRole.nurse;
+  final ValueNotifier<AppThemePreference> themeNotifier =
+      ValueNotifier<AppThemePreference>(AppThemePreference.light);
+  AppThemePreference get themePreference => themeNotifier.value;
+  bool isOnline = web_platform.isBrowserOnline();
   String selectedDeptId = defaultDeptId;
   String _currentPageLabel = 'Patients';
   String _currentPatientId = '';
@@ -112,12 +63,79 @@ class AppState extends ChangeNotifier {
   StreamSubscription? _presenceSub;
   Timer? _heartbeatTimer;
   Timer? _reminderTimer;
-  html.EventListener? _unloadListener;
+  web_platform.UnloadDisposer? _unloadDisposer;
+  web_platform.UnloadDisposer? _connectivityDisposer;
   List<Map<String, dynamic>> _latestPatientsSnapshot = [];
 
-  String get currentUid => FirebaseAuth.instance.currentUser?.uid ?? '';
-  String get currentEmail => FirebaseAuth.instance.currentUser?.email ?? '';
-  bool get isAdmin => isAdminUser(FirebaseAuth.instance.currentUser);
+  /// Optional callback invoked on browser `beforeunload` to flush pending edits.
+  VoidCallback? onBeforeUnload;
+
+  /// Optional callback invoked when browser transitions from offline -> online.
+  VoidCallback? onReconnected;
+
+  Future<void> loadPreferences() async {
+    if (_prefsLoaded) return;
+    _prefsLoaded = true;
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      themeNotifier.value =
+          AppThemePreference.fromString(_prefs!.getString(_themePrefKey));
+    } catch (_) {}
+    isOnline = web_platform.isBrowserOnline();
+    _connectivityDisposer ??=
+        web_platform.registerConnectivityListeners(_handleConnectivityChange);
+    notifyListeners();
+  }
+
+  void _handleConnectivityChange(bool online) {
+    if (isOnline == online) return;
+    final wasOffline = !isOnline;
+    isOnline = online;
+    notifyListeners();
+    if (wasOffline && online) {
+      onReconnected?.call();
+      _updatePresence(online: true);
+    }
+  }
+
+  Future<void> setThemePreference(AppThemePreference next) async {
+    if (themeNotifier.value == next) return;
+    themeNotifier.value = next;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString(_themePrefKey, next.key);
+    } catch (_) {}
+  }
+
+  Future<void> toggleDarkMode() async {
+    final next = themePreference == AppThemePreference.dark
+        ? AppThemePreference.light
+        : AppThemePreference.dark;
+    await setThemePreference(next);
+  }
+
+  User? get _authUser {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String get currentUid => _authUser?.uid ?? '';
+  String get currentEmail => _authUser?.email ?? '';
+
+  UserRole get currentRole =>
+      isBootstrapAdmin(_authUser) ? UserRole.admin : _role;
+
+  bool get isAdmin => currentRole.canManageUsers;
+  bool get canManageUsers => currentRole.canManageUsers;
+  bool get canManageDepartments => currentRole.canManageDepartments;
+  bool get canEditPatients => currentRole.canEditPatients;
+  bool get canArchivePatients => currentRole.canArchivePatients;
+  bool get canDeletePatients => currentRole.canDeletePatients;
+  bool get isReadOnly => currentRole.isReadOnly;
 
   String get currentUserName {
     if (_userName.trim().isNotEmpty) return _userName.trim();
@@ -131,31 +149,21 @@ class AppState extends ChangeNotifier {
   String get currentInitial =>
       currentUserName.isNotEmpty ? currentUserName[0].toUpperCase() : 'U';
 
-  String get selectedDeptName {
+  String get selectedDeptName => departmentName(selectedDeptId);
+
+  String departmentName(String deptId) {
     for (final d in departments) {
-      if (d.id == selectedDeptId) return d.name;
+      if (d.id == deptId) return d.name;
     }
     return defaultDeptName;
   }
 
-  String get notificationPermission {
-    try {
-      if (!html.Notification.supported) return 'unsupported';
-      return html.Notification.permission ?? 'default';
-    } catch (_) {
-      return 'unsupported';
-    }
-  }
+  String get notificationPermission => web_platform.getNotificationPermission();
 
   Future<String> requestNotificationPermission() async {
-    try {
-      if (!html.Notification.supported) return 'unsupported';
-      final result = await html.Notification.requestPermission();
-      notifyListeners();
-      return result;
-    } catch (_) {
-      return 'denied';
-    }
+    final result = await web_platform.requestNotificationPermission();
+    notifyListeners();
+    return result;
   }
 
   Future<void> startForUser(User user) async {
@@ -163,6 +171,7 @@ class AppState extends ChangeNotifier {
     await stop();
     _started = true;
     _uid = user.uid;
+    _role = isBootstrapAdmin(user) ? UserRole.admin : UserRole.nurse;
 
     _prefs = await SharedPreferences.getInstance();
     _loadLocalSeen();
@@ -170,12 +179,16 @@ class AppState extends ChangeNotifier {
 
     final db = FirebaseFirestore.instance;
 
-    // 1. User profile & seen state
+    // 1. User profile, RBAC role & seen state
     _userSub = db.collection('users').doc(user.uid).snapshots().listen((doc) {
       final data = doc.data();
       if (data != null) {
         final name = (data['name'] ?? '').toString().trim();
         if (name.isNotEmpty) _userName = name;
+        _role = UserRole.fromString(
+          data['role']?.toString(),
+          isBootstrapAdmin: isBootstrapAdmin(user),
+        );
         final rawSeen = data['seen'];
         if (rawSeen is Map) {
           for (final entry in rawSeen.entries) {
@@ -186,6 +199,8 @@ class AppState extends ChangeNotifier {
           }
           _saveLocalSeen();
         }
+      } else {
+        _role = isBootstrapAdmin(user) ? UserRole.admin : UserRole.nurse;
       }
       notifyListeners();
     }, onError: (_) {});
@@ -204,11 +219,15 @@ class AppState extends ChangeNotifier {
       ];
       if (!list.any((d) => d.id == defaultDeptId)) {
         list.insert(
-            0, const Department(id: defaultDeptId, name: defaultDeptName, order: 0));
+          0,
+          const Department(id: defaultDeptId, name: defaultDeptName, order: 0),
+        );
       }
       list.sort((a, b) {
         final o = a.order.compareTo(b.order);
-        return o != 0 ? o : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return o != 0
+            ? o
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
       departments = list;
       if (!departments.any((d) => d.id == selectedDeptId)) {
@@ -227,6 +246,7 @@ class AppState extends ChangeNotifier {
       final list = <PresenceUser>[];
       for (final doc in snap.docs) {
         final d = doc.data();
+        final roleKey = d['role']?.toString();
         final u = PresenceUser(
           uid: (d['uid'] ?? doc.id).toString(),
           name: (d['name'] ?? d['email'] ?? 'Staff').toString(),
@@ -235,6 +255,9 @@ class AppState extends ChangeNotifier {
           deptName: (d['deptName'] ?? defaultDeptName).toString(),
           pageLabel: (d['pageLabel'] ?? 'Patients').toString(),
           patientId: (d['patientId'] ?? '').toString(),
+          roleLabel: roleKey == null || roleKey.isEmpty
+              ? ''
+              : UserRole.fromString(roleKey).label,
           lastSeenMs: (d['lastSeenMs'] is num)
               ? (d['lastSeenMs'] as num).toInt()
               : int.tryParse('${d['lastSeenMs']}') ?? 0,
@@ -252,10 +275,10 @@ class AppState extends ChangeNotifier {
       _updatePresence(online: true);
     });
 
-    _unloadListener = (_) {
+    _unloadDisposer = web_platform.registerBeforeUnload(() {
+      onBeforeUnload?.call();
       _updatePresence(online: false);
-    };
-    html.window.addEventListener('beforeunload', _unloadListener);
+    });
 
     // 4. Follow Up reminder ticker
     _reminderTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -270,18 +293,18 @@ class AppState extends ChangeNotifier {
     _started = false;
     _uid = null;
     _userName = '';
+    _role = UserRole.nurse;
     _seenMap = {};
     onlineUsers = [];
     activeAlerts = [];
+    _latestPatientsSnapshot = [];
     await _userSub?.cancel();
     await _deptSub?.cancel();
     await _presenceSub?.cancel();
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();
-    if (_unloadListener != null) {
-      html.window.removeEventListener('beforeunload', _unloadListener);
-      _unloadListener = null;
-    }
+    _unloadDisposer?.call();
+    _unloadDisposer = null;
   }
 
   Future<void> updateDisplayName(String name) async {
@@ -304,6 +327,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String?> updateUserRole(String targetUid, UserRole newRole) async {
+    if (!canManageUsers) return 'Only admins can change staff roles';
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(targetUid)
+          .set({'role': newRole.storageKey}, SetOptions(merge: true));
+      return null;
+    } catch (e) {
+      return 'Could not update role: $e';
+    }
+  }
+
   void selectDepartment(String deptId) {
     if (selectedDeptId == deptId) return;
     selectedDeptId = deptId;
@@ -314,7 +350,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> addDepartment(String rawName) async {
-    if (!isAdmin) return 'Only admin can add departments';
+    if (!canManageDepartments) return 'Only admins can add departments';
     final name = rawName.trim();
     if (name.isEmpty) return 'Enter a department name';
     var id = name
@@ -324,7 +360,8 @@ class AppState extends ChangeNotifier {
     if (id.isEmpty) {
       id = 'dept_${DateTime.now().millisecondsSinceEpoch}';
     }
-    if (departments.any((d) => d.id == id || d.name.toLowerCase() == name.toLowerCase())) {
+    if (departments.any(
+        (d) => d.id == id || d.name.toLowerCase() == name.toLowerCase())) {
       return 'Department already exists';
     }
     try {
@@ -344,17 +381,23 @@ class AppState extends ChangeNotifier {
   }
 
   void setCurrentPage(String pageLabel, {String patientId = ''}) {
-    if (_currentPageLabel == pageLabel && _currentPatientId == patientId) return;
+    if (_currentPageLabel == pageLabel && _currentPatientId == patientId) {
+      return;
+    }
     _currentPageLabel = pageLabel;
     _currentPatientId = patientId;
     _updatePresence(online: true);
   }
 
-  List<PresenceUser> usersOnPatient(String patientId) => onlineUsers
-      .where((u) => u.patientId == patientId)
-      .toList();
+  List<PresenceUser> usersOnPatient(String patientId,
+          {bool excludeSelf = false}) =>
+      onlineUsers
+          .where((u) =>
+              u.patientId == patientId && (!excludeSelf || u.uid != currentUid))
+          .toList();
 
-  Future<void> _updatePresence({required bool online, String? uidOverride}) async {
+  Future<void> _updatePresence(
+      {required bool online, String? uidOverride}) async {
     final uid = uidOverride ?? currentUid;
     if (uid.isEmpty) return;
     try {
@@ -362,6 +405,7 @@ class AppState extends ChangeNotifier {
         'uid': uid,
         'name': currentUserName,
         'email': currentEmail,
+        'role': currentRole.storageKey,
         'deptId': selectedDeptId,
         'deptName': selectedDeptName,
         'pageLabel': _currentPageLabel,
@@ -418,8 +462,39 @@ class AppState extends ChangeNotifier {
     return meta.at > seenAt;
   }
 
-  Future<void> markKeysSeen(
-      String patientId, Map<String, FieldMeta> metaMap, List<String> keys) async {
+  bool hasUnreadInKeys(
+      String patientId, Map<String, FieldMeta> metaMap, List<String> keys) {
+    for (final k in keys) {
+      if (isUnread(patientId, k, metaMap[k])) return true;
+    }
+    return false;
+  }
+
+  int unreadCountForPatient(Patient patient) {
+    var count = 0;
+    for (final entry in patient.meta.entries) {
+      if (isUnread(patient.id, entry.key, entry.value)) count++;
+    }
+    return count;
+  }
+
+  List<String> unreadEditorsForPatient(Patient patient) {
+    final editors = <String>{};
+    for (final entry in patient.meta.entries) {
+      if (isUnread(patient.id, entry.key, entry.value)) {
+        final by = entry.value.by.trim();
+        if (by.isNotEmpty) editors.add(by);
+      }
+    }
+    return editors.toList();
+  }
+
+  Future<void> markAllPatientKeysSeen(Patient patient) async {
+    await markKeysSeen(patient.id, patient.meta, patient.meta.keys.toList());
+  }
+
+  Future<void> markKeysSeen(String patientId, Map<String, FieldMeta> metaMap,
+      List<String> keys) async {
     final uid = currentUid;
     if (uid.isEmpty) return;
     final updates = <String, int>{};
@@ -445,7 +520,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ================= Follow Up Reminders & Notifications =================
-  void syncPatientsForReminders(List<Map<String, dynamic>> patientFollowUpSnapshots) {
+  void syncPatientsForReminders(
+      List<Map<String, dynamic>> patientFollowUpSnapshots) {
     _latestPatientsSnapshot = patientFollowUpSnapshots;
     _evaluateFollowUpReminders();
   }
@@ -456,11 +532,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _evaluateFollowUpReminders() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final currentAlerts = <FollowUpAlert>[];
-
-    for (final p in _latestPatientsSnapshot) {
+  /// Pure evaluation helper extracted so reminder logic can also be unit-tested.
+  static List<FollowUpAlert> computeActiveAlerts(
+    List<Map<String, dynamic>> snapshots, {
+    required int nowMs,
+    Set<String> dismissedIds = const {},
+  }) {
+    final alerts = <FollowUpAlert>[];
+    for (final p in snapshots) {
       final pid = (p['id'] ?? '').toString();
       final pname = (p['name'] ?? 'Patient').toString();
       final items = p['followUps'] as List<Map<String, dynamic>>? ?? const [];
@@ -473,66 +552,55 @@ class AppState extends ChangeNotifier {
             ? (item['remindBeforeMin'] as num).toInt()
             : 30;
         if (remindMin < 0) continue; // -1 means No reminder
-        final alertId = (item['id'] ?? '${pid}_${item['createdAt']}_$dueAtMs').toString();
+        final alertId =
+            (item['id'] ?? '${pid}_${item['createdAt']}_$dueAtMs').toString();
         final triggerAt = dueAtMs - (remindMin * 60000);
-        // Active if within reminder window and not older than 6 hours past due
-        if (now >= triggerAt && now <= dueAtMs + 6 * 3600000) {
-          final alert = FollowUpAlert(
-            id: alertId,
-            patientId: pid,
-            patientName: pname,
-            note: (item['note'] ?? '').toString(),
-            dueAtMs: dueAtMs,
-            remindBeforeMin: remindMin,
-            createdBy: (item['by'] ?? '').toString(),
-          );
-          if (!_dismissedAlertIds.contains(alertId)) {
-            currentAlerts.add(alert);
-          }
-          if (!_notifiedAlertIds.contains(alertId)) {
-            _notifiedAlertIds.add(alertId);
-            _saveLocalNotified();
-            _fireBrowserNotification(alert);
+        // Active if within reminder window and not older than 6 hours past due.
+        if (nowMs >= triggerAt && nowMs <= dueAtMs + 6 * 3600000) {
+          if (!dismissedIds.contains(alertId)) {
+            alerts.add(FollowUpAlert(
+              id: alertId,
+              patientId: pid,
+              patientName: pname,
+              note: (item['note'] ?? '').toString(),
+              dueAtMs: dueAtMs,
+              remindBeforeMin: remindMin,
+              createdBy: (item['by'] ?? '').toString(),
+            ));
           }
         }
       }
     }
+    alerts.sort((a, b) => a.dueAtMs.compareTo(b.dueAtMs));
+    return alerts;
+  }
 
-    currentAlerts.sort((a, b) => a.dueAtMs.compareTo(b.dueAtMs));
+  void _evaluateFollowUpReminders() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final currentAlerts = computeActiveAlerts(
+      _latestPatientsSnapshot,
+      nowMs: now,
+      dismissedIds: _dismissedAlertIds,
+    );
+
+    for (final alert in currentAlerts) {
+      if (!_notifiedAlertIds.contains(alert.id)) {
+        _notifiedAlertIds.add(alert.id);
+        _saveLocalNotified();
+        _fireBrowserNotification(alert);
+      }
+    }
+
     activeAlerts = currentAlerts;
     notifyListeners();
   }
 
   Future<void> _fireBrowserNotification(FollowUpAlert alert) async {
-    final title = 'Follow Up · ${alert.patientName}';
-    final body = '${alert.remainingText}: ${alert.note}';
-
-    // Try ServiceWorker notification first (works best on mobile Android browsers / PWAs)
-    var shown = false;
-    try {
-      if (html.Notification.supported &&
-          html.Notification.permission == 'granted') {
-        final swContainer = html.window.navigator.serviceWorker;
-        if (swContainer != null) {
-          final reg = await swContainer.ready.timeout(const Duration(seconds: 2));
-          await reg.showNotification(title, {
-            'body': body,
-            'tag': 'followup_${alert.id}',
-            'renotify': true,
-          });
-          shown = true;
-        }
-      }
-    } catch (_) {}
-
-    if (!shown) {
-      try {
-        if (html.Notification.supported &&
-            html.Notification.permission == 'granted') {
-          html.Notification(title, body: body, tag: 'followup_${alert.id}');
-        }
-      } catch (_) {}
-    }
+    await web_platform.showBrowserNotification(
+      title: 'Follow Up · ${alert.patientName}',
+      body: '${alert.remainingText}: ${alert.note}',
+      tag: 'followup_${alert.id}',
+    );
   }
 }
 

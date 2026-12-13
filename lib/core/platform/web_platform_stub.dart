@@ -1,0 +1,34 @@
+// Non-web (Android, iOS, Windows, macOS, Linux, VM tests) stub implementation.
+// Keeps the app cross-platform without depending on `dart:html`.
+
+typedef UnloadDisposer = void Function();
+
+String getNotificationPermission() => 'unsupported';
+
+Future<String> requestNotificationPermission() async => 'unsupported';
+
+Future<void> showBrowserNotification({
+  required String title,
+  required String body,
+  required String tag,
+}) async {}
+
+UnloadDisposer registerBeforeUnload(void Function() onBeforeUnload) {
+  return () {};
+}
+
+bool isBrowserOnline() => true;
+
+UnloadDisposer registerConnectivityListeners(
+  void Function(bool isOnline) onChanged,
+) {
+  return () {};
+}
+
+/// Returns `true` if a print window was opened; `false` on non-web platforms.
+bool openHtmlForPrint(
+  String htmlContent, {
+  String windowName = 'nicuEndorsementPrint',
+}) {
+  return false;
+}

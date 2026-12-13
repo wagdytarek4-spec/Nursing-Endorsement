@@ -1,12 +1,12 @@
 {
     "name": "Nursing Endorsement",
-    "short_name": "Nursing Endorsement",
+    "short_name": "Endorsement",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0B1220",
+    "theme_color": "#123A6B",
+    "description": "Clinical nursing shift handover and NICU/ICU patient endorsement platform.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

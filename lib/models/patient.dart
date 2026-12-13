@@ -1,0 +1,144 @@
+import 'dart:convert';
+import 'department.dart';
+
+/// Default department ID assigned to legacy patients without an explicit `deptId`.
+const String defaultDepartmentId = 'nicu';
+
+/// Parses ISO (`YYYY-MM-DD`) or slash/dot/dash dates (`DD/MM/YYYY` or `YYYY/MM/DD`).
+DateTime? parsePatientDate(String value) {
+  final raw = value.trim();
+  if (raw.isEmpty) return null;
+  final iso = DateTime.tryParse(raw);
+  if (iso != null) return DateTime(iso.year, iso.month, iso.day);
+  final parts = raw.split(RegExp(r'[/.-]'));
+  if (parts.length != 3) return null;
+  final a = int.tryParse(parts[0]);
+  final b = int.tryParse(parts[1]);
+  final c = int.tryParse(parts[2]);
+  if (a == null || b == null || c == null) return null;
+  final year = parts[0].length == 4 ? a : (c < 100 ? 2000 + c : c);
+  final month = b;
+  final day = parts[0].length == 4 ? c : a;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  final result = DateTime(year, month, day);
+  if (result.year != year || result.month != month || result.day != day) {
+    return null;
+  }
+  return result;
+}
+
+/// Maps each `PatientDetailPage` tab index to the Firestore field keys it owns,
+/// used for unread change indicators and marking sections as seen.
+const Map<int, List<String>> patientTabFieldKeys = {
+  1: ['history'],
+  2: ['rounds'],
+  3: ['labs', 'gas'],
+  4: ['imaging_records', 'imaging'],
+  5: ['cultures', 'abx'],
+  6: ['blood_products'],
+  7: [
+    'events',
+    'follow_ups',
+    'connections',
+    'imaging_records',
+    'cultures',
+    'blood_products',
+    'labs',
+  ],
+  8: ['med_records', 'meds', 'abx'],
+  9: [
+    'vent_type',
+    'vent_mode',
+    'vent_pip',
+    'vent_peep',
+    'vent_fio2',
+    'vent_flow',
+    'vent_rate',
+    'vent_notes',
+  ],
+  10: ['connections'],
+  11: ['feed_route', 'feed_milk', 'feed_amount', 'feed_freq', 'feed_notes'],
+  12: ['events'],
+  13: ['follow_ups'],
+  14: ['last_handover'],
+  15: ['io_records'],
+};
+
+class Patient {
+  final String id;
+  final Map<String, String> data;
+  final Map<String, FieldMeta> meta;
+
+  Patient(
+    this.id,
+    this.data, {
+    Map<String, FieldMeta>? meta,
+  }) : meta = meta ?? {};
+
+  factory Patient.fromFirestore(String id, Map<String, dynamic> raw) {
+    final stringData = <String, String>{};
+    final parsedMeta = <String, FieldMeta>{};
+
+    for (final entry in raw.entries) {
+      if (entry.key == 'meta' && entry.value is Map) {
+        final rawMeta = entry.value as Map;
+        for (final m in rawMeta.entries) {
+          final fm = FieldMeta.fromDynamic(m.value);
+          if (fm != null) {
+            parsedMeta[m.key.toString()] = fm;
+          }
+        }
+      } else if (entry.value != null && entry.value is! Map) {
+        stringData[entry.key] = entry.value.toString();
+      }
+    }
+
+    return Patient(id, stringData, meta: parsedMeta);
+  }
+
+  String get deptId {
+    final raw = (data['deptId'] ?? '').trim();
+    return raw.isEmpty ? defaultDepartmentId : raw;
+  }
+
+  bool get isArchived => g('archived') == '1';
+
+  String get status => g('status').isEmpty ? 'Stable' : g('status');
+
+  /// Age is derived from `birth_date` when valid so cards, summaries, and printouts stay current.
+  String g(String k, {DateTime? now}) {
+    if (k == 'age') {
+      final birth = parsePatientDate(data['birth_date'] ?? '');
+      if (birth != null) {
+        final today = now ?? DateTime.now();
+        final days = DateTime(today.year, today.month, today.day)
+            .difference(birth)
+            .inDays;
+        if (days >= 0) return '${days}d';
+      }
+    }
+    return data[k] ?? '';
+  }
+
+  List<String> lines(String k) =>
+      g(k).split('\n').where((e) => e.trim().isNotEmpty).toList();
+
+  void setLines(String k, List<String> v) => data[k] = v.join('\n');
+
+  List<Map<String, dynamic>> records(String key) {
+    final raw = g(key);
+    if (raw.trim().isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  List<Map<String, dynamic>> get followUps => records('follow_ups');
+}

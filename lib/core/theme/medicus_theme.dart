@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
-import 'app_state.dart';
+import 'package:material_ui/material_ui.dart';
+import '../app_env.dart';
+import '../../state/app_state.dart';
 
 class MC {
   static const navy = Color(0xFF123A6B);
@@ -11,12 +12,51 @@ class MC {
   static const border = Color(0xFFDDE3EC);
   static const text = Color(0xFF1B2B45);
   static const muted = Color(0xFF8A96A8);
+
+  // Night-shift Dark Mode palette
+  static const darkBg = Color(0xFF0B1220);
+  static const darkSurface = Color(0xFF131E31);
+  static const darkInput = Color(0xFF18253A);
+  static const darkBorder = Color(0xFF26354D);
+  static const darkText = Color(0xFFE2E8F0);
+  static const darkMuted = Color(0xFF94A3B8);
+  static const darkAccent = Color(0xFF60A5FA);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color surfaceOf(BuildContext context) =>
+      isDark(context) ? darkSurface : Colors.white;
+
+  static Color headingOf(BuildContext context) =>
+      isDark(context) ? darkText : navy;
+
+  static Color textOf(BuildContext context) =>
+      isDark(context) ? darkText : text;
+
+  static Color mutedOf(BuildContext context) =>
+      isDark(context) ? darkMuted : muted;
+
+  static Color borderOf(BuildContext context) =>
+      isDark(context) ? darkBorder : border;
+
+  static Color accentOf(BuildContext context) =>
+      isDark(context) ? darkAccent : blue;
 }
 
 ThemeData medicusTheme() => ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: MC.blue),
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: MC.blue,
+        brightness: Brightness.light,
+      ),
       scaffoldBackgroundColor: MC.bg,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: MC.text,
+        surfaceTintColor: Colors.transparent,
+      ),
       cardTheme: CardThemeData(
         color: Colors.white,
         elevation: 0,
@@ -42,6 +82,48 @@ ThemeData medicusTheme() => ThemeData(
       textTheme: ThemeData.light().textTheme.apply(
             bodyColor: MC.text,
             displayColor: MC.text,
+          ),
+    );
+
+ThemeData medicusDarkTheme() => ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: MC.darkAccent,
+        brightness: Brightness.dark,
+        surface: MC.darkSurface,
+      ),
+      scaffoldBackgroundColor: MC.darkBg,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: MC.darkSurface,
+        foregroundColor: MC.darkText,
+        surfaceTintColor: Colors.transparent,
+      ),
+      cardTheme: CardThemeData(
+        color: MC.darkSurface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: MC.darkBorder),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: true,
+        fillColor: MC.darkInput,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: const BorderSide(color: MC.darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: const BorderSide(color: MC.darkBorder),
+        ),
+      ),
+      textTheme: ThemeData.dark().textTheme.apply(
+            bodyColor: MC.darkText,
+            displayColor: MC.darkText,
           ),
     );
 
@@ -107,12 +189,15 @@ class _MedicusShellState extends State<MedicusShell> {
             ),
             if (err != null) ...[
               const SizedBox(height: 8),
-              Text(err!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+              Text(err!,
+                  style: const TextStyle(color: Colors.red, fontSize: 12)),
             ],
           ]),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () async {
                 final res = await appState.addDepartment(ctrl.text);
@@ -129,6 +214,7 @@ class _MedicusShellState extends State<MedicusShell> {
         ),
       ),
     );
+    ctrl.dispose();
   }
 
   void _showOnlineUsersDialog() {
@@ -147,8 +233,10 @@ class _MedicusShellState extends State<MedicusShell> {
             content: SizedBox(
               width: 380,
               child: users.isEmpty
-                  ? const Text('No active staff detected right now.',
-                      style: TextStyle(color: MC.muted))
+                  ? const Text(
+                      'No active staff detected right now.',
+                      style: TextStyle(color: MC.muted),
+                    )
                   : SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -159,25 +247,28 @@ class _MedicusShellState extends State<MedicusShell> {
                               contentPadding: EdgeInsets.zero,
                               leading: CircleAvatar(
                                 radius: 16,
-                                backgroundColor: MC.blue.withValues(alpha: 0.12),
+                                backgroundColor:
+                                    MC.blue.withValues(alpha: 0.12),
                                 child: Text(
                                   u.name.isNotEmpty
                                       ? u.name[0].toUpperCase()
                                       : 'U',
                                   style: const TextStyle(
-                                      color: MC.blue,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13),
+                                    color: MC.blue,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
                               title: Text(
                                 u.uid == appState.currentUid
                                     ? '${u.name} (You)'
                                     : u.name,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600),
                               ),
                               subtitle: Text(
-                                '${u.deptName} · ${u.pageLabel}',
+                                '${u.roleLabel.isNotEmpty ? '${u.roleLabel} · ' : ''}${u.deptName} · ${u.pageLabel}',
                                 style: const TextStyle(fontSize: 12),
                               ),
                               trailing: const Icon(Icons.circle,
@@ -189,7 +280,9 @@ class _MedicusShellState extends State<MedicusShell> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(d), child: const Text('Close')),
+                onPressed: () => Navigator.pop(d),
+                child: const Text('Close'),
+              ),
             ],
           );
         },
@@ -225,7 +318,8 @@ class _MedicusShellState extends State<MedicusShell> {
                         decoration: BoxDecoration(
                           color: const Color(0xFFEFF6FF),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: MC.blue.withValues(alpha: 0.3)),
+                          border:
+                              Border.all(color: MC.blue.withValues(alpha: 0.3)),
                         ),
                         child: Row(children: [
                           const Expanded(
@@ -236,7 +330,8 @@ class _MedicusShellState extends State<MedicusShell> {
                           ),
                           const SizedBox(width: 8),
                           FilledButton(
-                            onPressed: () => appState.requestNotificationPermission(),
+                            onPressed: () =>
+                                appState.requestNotificationPermission(),
                             child: const Text('Enable'),
                           ),
                         ]),
@@ -256,14 +351,18 @@ class _MedicusShellState extends State<MedicusShell> {
                         child: ListTile(
                           leading: Icon(
                             Icons.assignment_turned_in_outlined,
-                            color: a.isOverdue ? Colors.red : const Color(0xFF00897B),
+                            color: a.isOverdue
+                                ? Colors.red
+                                : const Color(0xFF00897B),
                           ),
-                          title: Text('${a.patientName} · ${a.remainingText}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                                color: a.isOverdue ? Colors.red : MC.navy,
-                              )),
+                          title: Text(
+                            '${a.patientName} · ${a.remainingText}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: a.isOverdue ? Colors.red : MC.navy,
+                            ),
+                          ),
                           subtitle: Text(
                             '${a.note}${a.createdBy.isNotEmpty ? '\nby ${a.createdBy}' : ''}',
                             style: const TextStyle(fontSize: 12),
@@ -294,7 +393,9 @@ class _MedicusShellState extends State<MedicusShell> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(d), child: const Text('Close')),
+                onPressed: () => Navigator.pop(d),
+                child: const Text('Close'),
+              ),
             ],
           );
         },
@@ -308,19 +409,23 @@ class _MedicusShellState extends State<MedicusShell> {
       listenable: appState,
       builder: (context, _) {
         final wide = MediaQuery.of(context).size.width >= 800;
-        final item = widget.items[i];
-        final title = i == 0 ? '${item.label} · ${appState.selectedDeptName}' : item.label;
+        final safeIndex = i < widget.items.length ? i : 0;
+        final item = widget.items[safeIndex];
+        final title = safeIndex == 0
+            ? '${item.label} · ${appState.selectedDeptName}'
+            : item.label;
         final onlineCount = appState.onlineUsers.length;
         final alertCount = appState.activeAlerts.length;
 
         final side = _Sidebar(
           name: widget.appName,
           items: widget.items,
-          selected: i,
+          selected: safeIndex,
           onTap: (v) {
             setState(() => i = v);
-            appState.setCurrentPage(
-                v == 0 ? 'Patients (${appState.selectedDeptName})' : widget.items[v].label);
+            appState.setCurrentPage(v == 0
+                ? 'Patients (${appState.selectedDeptName})'
+                : widget.items[v].label);
             if (!wide) Navigator.pop(context);
           },
           onSelectDepartment: (deptId) {
@@ -328,7 +433,8 @@ class _MedicusShellState extends State<MedicusShell> {
             setState(() => i = 0);
             if (!wide) Navigator.pop(context);
           },
-          onAddDepartment: appState.isAdmin ? _showAddDepartmentDialog : null,
+          onAddDepartment:
+              appState.canManageDepartments ? _showAddDepartmentDialog : null,
         );
 
         return Scaffold(
@@ -338,26 +444,82 @@ class _MedicusShellState extends State<MedicusShell> {
               : AppBar(
                   title: Text(title, style: const TextStyle(fontSize: 17)),
                   actions: [
-                    _OnlinePill(count: onlineCount, onTap: _showOnlineUsersDialog),
+                    _ThemeToggleButton(
+                      isDark: MC.isDark(context),
+                      onTap: () => appState.toggleDarkMode(),
+                    ),
+                    _OnlinePill(
+                      count: onlineCount,
+                      onTap: _showOnlineUsersDialog,
+                    ),
                     _NotificationBell(
-                        count: alertCount, onTap: _showNotificationsDialog),
+                      count: alertCount,
+                      onTap: _showNotificationsDialog,
+                    ),
                   ],
                 ),
-          body: Row(
+          body: Column(
             children: [
-              if (wide) SizedBox(width: 235, child: side),
-              Expanded(
-                child: Column(
-                  children: [
-                    if (wide)
-                      _TopBar(
-                        title: title,
-                        onlineCount: onlineCount,
-                        alertCount: alertCount,
-                        onOnlineTap: _showOnlineUsersDialog,
-                        onNotificationsTap: _showNotificationsDialog,
+              if (!AppEnv.isProd)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFFB45309),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Text(
+                    'Environment: ${AppEnv.bannerLabel} — changes do not affect live production',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              if (!appState.isOnline)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFF334155),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.cloud_off, color: Colors.amber, size: 15),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Offline mode — showing cached patient data; edits sync automatically when reconnected.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    Expanded(child: item.page),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: Row(
+                  children: [
+                    if (wide) SizedBox(width: 235, child: side),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          if (wide)
+                            _TopBar(
+                              title: title,
+                              onlineCount: onlineCount,
+                              alertCount: alertCount,
+                              onOnlineTap: _showOnlineUsersDialog,
+                              onNotificationsTap: _showNotificationsDialog,
+                            ),
+                          Expanded(child: item.page),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -367,6 +529,23 @@ class _MedicusShellState extends State<MedicusShell> {
       },
     );
   }
+}
+
+class _ThemeToggleButton extends StatelessWidget {
+  final bool isDark;
+  final VoidCallback onTap;
+  const _ThemeToggleButton({required this.isDark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Night Shift Dark Mode',
+        onPressed: onTap,
+        icon: Icon(
+          isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          color: isDark ? Colors.amber : MC.mutedOf(context),
+          size: 20,
+        ),
+      );
 }
 
 class _OnlinePill extends StatelessWidget {
@@ -386,16 +565,20 @@ class _OnlinePill extends StatelessWidget {
               color: const Color(0xFF1FA37A).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                  color: const Color(0xFF1FA37A).withValues(alpha: 0.35)),
+                color: const Color(0xFF1FA37A).withValues(alpha: 0.35),
+              ),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.circle, size: 8, color: Color(0xFF1FA37A)),
               const SizedBox(width: 6),
-              Text('$count online',
-                  style: const TextStyle(
-                      color: Color(0xFF157A5B),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600)),
+              Text(
+                '$count online',
+                style: const TextStyle(
+                  color: Color(0xFF157A5B),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ]),
           ),
         ),
@@ -460,17 +643,21 @@ class _Sidebar extends StatelessWidget {
                 const Icon(Icons.local_hospital, color: Colors.white),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(name,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16)),
+                  child: Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
               ]),
             ),
             for (var k = 0; k < items.length; k++)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 child: Material(
                   color: k == selected
                       ? Colors.white.withValues(alpha: 0.18)
@@ -493,12 +680,15 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(children: [
                 const Expanded(
-                  child: Text('DEPARTMENTS',
-                      style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1)),
+                  child: Text(
+                    'DEPARTMENTS',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1,
+                    ),
+                  ),
                 ),
                 if (onAddDepartment != null)
                   InkWell(
@@ -516,11 +706,14 @@ class _Sidebar extends StatelessWidget {
                         children: [
                           Icon(Icons.add, color: Colors.white, size: 14),
                           SizedBox(width: 2),
-                          Text('Add',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600)),
+                          Text(
+                            'Add',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -530,7 +723,8 @@ class _Sidebar extends StatelessWidget {
             const SizedBox(height: 4),
             for (final dept in depts)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 child: Material(
                   color: (selected == 0 && appState.selectedDeptId == dept.id)
                       ? Colors.white.withValues(alpha: 0.22)
@@ -541,13 +735,15 @@ class _Sidebar extends StatelessWidget {
                     onTap: () => onSelectDepartment(dept.id),
                     leading: const Icon(Icons.apartment_outlined,
                         color: Colors.white, size: 19),
-                    title: Text(dept.name,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: appState.selectedDeptId == dept.id
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        )),
+                    title: Text(
+                      dept.name,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: appState.selectedDeptId == dept.id
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                      ),
+                    ),
                     trailing: appState.selectedDeptId == dept.id
                         ? const Icon(Icons.check, color: Colors.white, size: 16)
                         : null,
@@ -581,31 +777,61 @@ class _TopBar extends StatelessWidget {
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: MC.border)),
+      decoration: BoxDecoration(
+        color: MC.surfaceOf(context),
+        border: Border(bottom: BorderSide(color: MC.borderOf(context))),
       ),
       child: Row(children: [
-        Text(title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
         const Spacer(),
+        _ThemeToggleButton(
+          isDark: MC.isDark(context),
+          onTap: () => appState.toggleDarkMode(),
+        ),
+        const SizedBox(width: 4),
         _OnlinePill(count: onlineCount, onTap: onOnlineTap),
         const SizedBox(width: 8),
         _NotificationBell(count: alertCount, onTap: onNotificationsTap),
         const SizedBox(width: 8),
         Tooltip(
-          message: appState.currentUserName,
+          message:
+              '${appState.currentUserName} (${appState.currentRole.label})',
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             CircleAvatar(
               radius: 14,
               backgroundColor: MC.blue,
-              child: Text(appState.currentInitial,
-                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+              child: Text(
+                appState.currentInitial,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
             ),
             const SizedBox(width: 6),
-            Text(appState.currentUserName,
-                style: const TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w600)),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  appState.currentUserName,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  appState.currentRole.label,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: MC.muted,
+                    fontWeight: FontWeight.w500,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
           ]),
         ),
       ]),
@@ -618,6 +844,7 @@ class SectionCard extends StatelessWidget {
   final String title;
   final Widget child;
   final Widget? trailing;
+
   const SectionCard({
     super.key,
     required this.title,
@@ -635,15 +862,18 @@ class SectionCard extends StatelessWidget {
           children: [
             Row(children: [
               Expanded(
-                child: Text(title,
-                    style: const TextStyle(
-                        color: MC.navy,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14)),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: MC.headingOf(context),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
               ),
-              if (trailing != null) trailing!,
+              ?trailing,
               if (trailing == null)
-                const Icon(Icons.info_outline, size: 16, color: MC.muted),
+                Icon(Icons.info_outline, size: 16, color: MC.mutedOf(context)),
             ]),
             const SizedBox(height: 14),
             child,
