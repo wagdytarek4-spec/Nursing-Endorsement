@@ -37,6 +37,10 @@ class _PatientListPageState extends State<PatientListPage> {
     final name = TextEditingController();
     final mrn = TextEditingController();
     final doc = TextEditingController();
+    final ga = TextEditingController();
+    final weight = TextEditingController();
+    final birthDate = TextEditingController();
+    String status = 'Stable';
     final deptName = appState.selectedDeptName;
     final isNicu = appState.selectedDeptId == AppState.defaultDeptId;
 
@@ -44,27 +48,72 @@ class _PatientListPageState extends State<PatientListPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('New case · $deptName'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: name,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: isNicu ? 'Baby name' : 'Patient name',
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: isNicu ? 'Baby name *' : 'Patient name *',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: mrn,
-              decoration: const InputDecoration(labelText: 'MRN'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: doc,
-              decoration:
-                  const InputDecoration(labelText: 'Consultant (under whom)'),
-            ),
-          ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: mrn,
+                    decoration: const InputDecoration(labelText: 'MRN'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: status,
+                    decoration: const InputDecoration(labelText: 'Status'),
+                    items: const [
+                      DropdownMenuItem(value: 'Stable', child: Text('Stable')),
+                      DropdownMenuItem(value: 'Watch', child: Text('Watch')),
+                      DropdownMenuItem(
+                          value: 'Critical', child: Text('Critical')),
+                    ],
+                    onChanged: (v) => status = v ?? 'Stable',
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              TextField(
+                controller: doc,
+                decoration:
+                    const InputDecoration(labelText: 'Consultant (under whom)'),
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: ga,
+                    decoration: const InputDecoration(
+                        labelText: 'GA', hintText: 'e.g. 33+2'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: weight,
+                    decoration: const InputDecoration(
+                        labelText: 'Weight', hintText: 'e.g. 1450 g'),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              DatePickerTextField(
+                controller: birthDate,
+                label: 'Birth Date (DD/MM/YYYY)',
+                hint: 'DD/MM/YYYY',
+              ),
+            ]),
+          ),
         ),
         actions: [
           TextButton(
@@ -81,16 +130,25 @@ class _PatientListPageState extends State<PatientListPage> {
     final nameVal = name.text.trim();
     final mrnVal = mrn.text.trim();
     final docVal = doc.text.trim();
+    final gaVal = ga.text.trim();
+    final weightVal = weight.text.trim();
+    final birthVal = birthDate.text.trim();
     name.dispose();
     mrn.dispose();
     doc.dispose();
+    ga.dispose();
+    weight.dispose();
+    birthDate.dispose();
 
     if (ok == true && nameVal.isNotEmpty) {
       await patientStore.add({
         'name': nameVal,
         'mrn': mrnVal,
         'consultant': docVal,
-        'status': 'Stable',
+        'status': status,
+        if (gaVal.isNotEmpty) 'ga': gaVal,
+        if (weightVal.isNotEmpty) 'weight': weightVal,
+        if (birthVal.isNotEmpty) 'birth_date': birthVal,
         'deptId': appState.selectedDeptId,
       });
     }

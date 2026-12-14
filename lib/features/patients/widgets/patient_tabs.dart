@@ -363,35 +363,69 @@ class PatientTabBody extends StatelessWidget {
   }
 
   Future<void> _addLab(BuildContext context) async {
-    final n = TextEditingController();
-    final v = TextEditingController();
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
+    final date = TextEditingController(text: formatIsoDateTime(DateTime.now()));
+    final ctrls = <String, TextEditingController>{
+      for (final lab in commonLabs) lab: TextEditingController(),
+    };
+    final customName = TextEditingController();
+    final customVal = TextEditingController();
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Add lab'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Wrap(spacing: 6, children: [
-              for (final x in commonLabs)
-                ActionChip(label: Text(x), onPressed: () => n.text = x),
-            ]),
-            const SizedBox(height: 10),
-            TextField(
-                controller: n,
-                decoration: const InputDecoration(labelText: 'Test name')),
-            const SizedBox(height: 10),
-            TextField(
-                controller: v,
-                decoration: const InputDecoration(labelText: 'Value')),
-            const SizedBox(height: 10),
-            TextField(
-                controller: date,
-                decoration:
-                    const InputDecoration(labelText: 'Date / time performed')),
-          ]),
+        title: const Text('Add Labs (Batch Entry)'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DatePickerTextField(
+                  controller: date,
+                  label: 'Date / time performed',
+                  includeTime: true,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Fill only the tests you have — leave others blank:',
+                  style: TextStyle(fontSize: 12, color: MC.muted),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final lab in commonLabs)
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: ctrls[lab],
+                          decoration: InputDecoration(labelText: lab),
+                        ),
+                      ),
+                  ],
+                ),
+                const Divider(height: 20),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: customName,
+                      decoration:
+                          const InputDecoration(labelText: 'Other test name'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: customVal,
+                      decoration: const InputDecoration(labelText: 'Value'),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -400,76 +434,267 @@ class PatientTabBody extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, true),
-            child: const Text('Add'),
+            child: const Text('Save Labs'),
           ),
         ],
       ),
     );
-    final nVal = n.text.trim();
-    final vVal = v.text.trim();
+
     final dVal = date.text.trim();
-    n.dispose();
-    v.dispose();
+    final newEntries = <String>[];
+    if (ok == true) {
+      for (final lab in commonLabs) {
+        final v = ctrls[lab]!.text.trim();
+        if (v.isNotEmpty) {
+          newEntries.add('$lab|$v|$dVal');
+        }
+      }
+      final cName = customName.text.trim();
+      final cVal = customVal.text.trim();
+      if (cName.isNotEmpty && cVal.isNotEmpty) {
+        newEntries.add('$cName|$cVal|$dVal');
+      }
+    }
+
     date.dispose();
-    if (ok == true && nVal.isNotEmpty) {
-      _updateImmediate('labs', [...p.lines('labs'), '$nVal|$vVal|$dVal'].join('\n'));
+    for (final c in ctrls.values) {
+      c.dispose();
+    }
+    customName.dispose();
+    customVal.dispose();
+
+    if (newEntries.isNotEmpty) {
+      _updateImmediate('labs', [...p.lines('labs'), ...newEntries].join('\n'));
     }
   }
 
+  Future<void> _openGasQuickEntry(BuildContext context) async {
+    String sampleType = 'ABG';
+    final ph = TextEditingController();
+    final pco2 = TextEditingController();
+    final hco3 = TextEditingController();
+    final lac = TextEditingController();
+    final spo2 = TextEditingController();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: const Text('Quick Blood Gas Entry'),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(spacing: 8, children: [
+                    for (final s in const ['ABG', 'VBG', 'CBG'])
+                      ChoiceChip(
+                        label: Text(s),
+                        selected: sampleType == s,
+                        onSelected: (_) => setD(() => sampleType = s),
+                      ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: ph,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'pH', hintText: '7.35'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: pco2,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'pCO2', hintText: '42'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: hco3,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'HCO3', hintText: '22'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: lac,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'Lactate', hintText: '1.4'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: spo2,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'SpO2 (%)', hintText: '96'),
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final parts = <String>[
+      if (ph.text.trim().isNotEmpty) 'pH ${ph.text.trim()}',
+      if (pco2.text.trim().isNotEmpty) 'pCO2 ${pco2.text.trim()}',
+      if (hco3.text.trim().isNotEmpty) 'HCO3 ${hco3.text.trim()}',
+      if (lac.text.trim().isNotEmpty) 'Lac ${lac.text.trim()}',
+      if (spo2.text.trim().isNotEmpty) 'SpO2 ${spo2.text.trim()}%',
+    ];
+
+    ph.dispose();
+    pco2.dispose();
+    hco3.dispose();
+    lac.dispose();
+    spo2.dispose();
+
+    if (ok == true && parts.isNotEmpty) {
+      _updateImmediate('gas', '$sampleType: ${parts.join(', ')}');
+    }
+  }
+
+  static const _commonMeds = [
+    'Ampicillin',
+    'Gentamicin',
+    'Cefotaxime',
+    'Vancomycin',
+    'Meropenem',
+    'Caffeine',
+    'Dopamine',
+    'Dobutamine',
+    'Furosemide',
+  ];
+
   // ================= Medications =================
-  Future<void> _addMedication(BuildContext context) async {
-    String category = 'Medication IV';
-    final name = TextEditingController();
-    final start =
-        TextEditingController(text: DateTime.now().toString().substring(0, 10));
-    final stop = TextEditingController();
-    final notes = TextEditingController();
+  Future<void> _upsertMedication(
+    BuildContext context, {
+    int? editIndex,
+  }) async {
+    final existingList = p.records('med_records');
+    final existing =
+        (editIndex != null && editIndex < existingList.length)
+            ? existingList[editIndex]
+            : null;
+
+    String category =
+        (existing?['category'] ?? 'Medication IV').toString();
+    final name = TextEditingController(
+      text: (existing?['name'] ?? '').toString(),
+    );
+    final start = TextEditingController(
+      text: (existing?['start'] ?? formatIsoDate(DateTime.now())).toString(),
+    );
+    final stop = TextEditingController(
+      text: (existing?['stop'] ?? '').toString(),
+    );
+    final notes = TextEditingController(
+      text: (existing?['notes'] ?? '').toString(),
+    );
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Add medication'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: category,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: const [
-                'Medication IV',
-                'Medication Oral',
-                'Nebulizer',
-                'Infusion',
-              ]
-                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) category = v;
-              },
+        title: Text(existing == null ? 'Add medication' : 'Edit medication'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (existing == null) ...[
+                  Wrap(spacing: 6, runSpacing: 4, children: [
+                    for (final m in _commonMeds)
+                      ActionChip(
+                        label: Text(m, style: const TextStyle(fontSize: 11.5)),
+                        onPressed: () => name.text = m,
+                      ),
+                  ]),
+                  const SizedBox(height: 10),
+                ],
+                DropdownButtonFormField<String>(
+                  initialValue: const [
+                    'Medication IV',
+                    'Medication Oral',
+                    'Nebulizer',
+                    'Infusion',
+                  ].contains(category)
+                      ? category
+                      : 'Medication IV',
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: const [
+                    'Medication IV',
+                    'Medication Oral',
+                    'Nebulizer',
+                    'Infusion',
+                  ]
+                      .map((x) => DropdownMenuItem(value: x, child: Text(x)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) category = v;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: name,
+                  decoration:
+                      const InputDecoration(labelText: 'Medication name'),
+                ),
+                const SizedBox(height: 8),
+                DatePickerTextField(
+                  controller: start,
+                  label: 'Start date (YYYY-MM-DD)',
+                  isoDateOnly: true,
+                ),
+                const SizedBox(height: 8),
+                DatePickerTextField(
+                  controller: stop,
+                  label: 'Stop date (blank if ongoing)',
+                  isoDateOnly: true,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notes,
+                  decoration: const InputDecoration(labelText: 'Dose / notes'),
+                  minLines: 2,
+                  maxLines: 3,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Medication name'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: start,
-              decoration:
-                  const InputDecoration(labelText: 'Start date (YYYY-MM-DD)'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: stop,
-              decoration: const InputDecoration(
-                  labelText: 'Stop date (leave blank if ongoing)'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: notes,
-              decoration: const InputDecoration(labelText: 'Dose / notes'),
-              minLines: 2,
-              maxLines: 3,
-            ),
-          ]),
+          ),
         ),
         actions: [
           TextButton(
@@ -492,15 +717,21 @@ class PatientTabBody extends StatelessWidget {
     stop.dispose();
     notes.dispose();
     if (ok == true && nameVal.isNotEmpty && startVal.isNotEmpty) {
-      final items = p.records('med_records')
-        ..add({
-          'category': category,
-          'name': nameVal,
-          'start': startVal,
-          'stop': stopVal,
-          'notes': notesVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
+      final items = p.records('med_records');
+      final record = {
+        'category': category,
+        'name': nameVal,
+        'start': startVal,
+        'stop': stopVal,
+        'notes': notesVal,
+        'createdAt':
+            existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+      };
+      if (editIndex != null && editIndex < items.length) {
+        items[editIndex] = record;
+      } else {
+        items.add(record);
+      }
       _saveRecords('med_records', items);
     }
   }
@@ -517,6 +748,9 @@ class PatientTabBody extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
                 child: ListTile(
+                  onTap: readOnly
+                      ? null
+                      : () => _upsertMedication(context, editIndex: i),
                   title: Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -567,7 +801,7 @@ class PatientTabBody extends StatelessWidget {
             ),
           if (!readOnly)
             TextButton.icon(
-              onPressed: () => _addMedication(context),
+              onPressed: () => _upsertMedication(context),
               icon: const Icon(Icons.add),
               label: const Text('Add medication'),
             ),
@@ -630,38 +864,86 @@ class PatientTabBody extends StatelessWidget {
     );
   }
 
+  static const _commonConnections = [
+    'UVC',
+    'UAC',
+    'PICC',
+    'ETT',
+    'NGT / Ryle',
+    'Peripheral IV',
+    'Chest Tube',
+    'Foley Catheter',
+  ];
+
   // ================= Connections =================
-  Future<void> _addConnection(BuildContext context) async {
-    final type = TextEditingController();
-    final size = TextEditingController();
-    final secured = TextEditingController();
-    final date = TextEditingController();
+  Future<void> _upsertConnection(
+    BuildContext context, {
+    int? editIndex,
+  }) async {
+    final existingList = p.records('connections');
+    final existing =
+        (editIndex != null && editIndex < existingList.length)
+            ? existingList[editIndex]
+            : null;
+
+    final type = TextEditingController(
+      text: (existing?['type'] ?? '').toString(),
+    );
+    final size = TextEditingController(
+      text: (existing?['size'] ?? '').toString(),
+    );
+    final secured = TextEditingController(
+      text: (existing?['secured'] ?? '').toString(),
+    );
+    final date = TextEditingController(
+      text: (existing?['date'] ?? formatShortDate(DateTime.now())).toString(),
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Add connection / line'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: type,
-              decoration:
-                  const InputDecoration(labelText: 'Connection type (any type)'),
+        title: Text(existing == null
+            ? 'Add connection / line'
+            : 'Edit connection / line'),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (existing == null) ...[
+                  Wrap(spacing: 6, runSpacing: 4, children: [
+                    for (final c in _commonConnections)
+                      ActionChip(
+                        label: Text(c, style: const TextStyle(fontSize: 11.5)),
+                        onPressed: () => type.text = c,
+                      ),
+                  ]),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: type,
+                  decoration: const InputDecoration(
+                      labelText: 'Connection type (any type)'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                    controller: size,
+                    decoration: const InputDecoration(labelText: 'Size')),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: secured,
+                  decoration:
+                      const InputDecoration(labelText: 'Secured / fixed at'),
+                ),
+                const SizedBox(height: 8),
+                DatePickerTextField(
+                  controller: date,
+                  label: 'Insertion date',
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            TextField(
-                controller: size,
-                decoration: const InputDecoration(labelText: 'Size')),
-            const SizedBox(height: 8),
-            TextField(
-              controller: secured,
-              decoration:
-                  const InputDecoration(labelText: 'Secured / fixed at'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-                controller: date,
-                decoration: const InputDecoration(labelText: 'Insertion date')),
-          ]),
+          ),
         ),
         actions: [
           TextButton(
@@ -684,14 +966,20 @@ class PatientTabBody extends StatelessWidget {
     secured.dispose();
     date.dispose();
     if (ok == true && typeVal.isNotEmpty) {
-      final items = p.records('connections')
-        ..add({
-          'type': typeVal,
-          'size': sizeVal,
-          'secured': secVal,
-          'date': dateVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
+      final items = p.records('connections');
+      final record = {
+        'type': typeVal,
+        'size': sizeVal,
+        'secured': secVal,
+        'date': dateVal,
+        'createdAt':
+            existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+      };
+      if (editIndex != null && editIndex < items.length) {
+        items[editIndex] = record;
+      } else {
+        items.add(record);
+      }
       _saveRecords('connections', items);
     }
   }
@@ -707,6 +995,9 @@ class PatientTabBody extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: Card(
               child: ListTile(
+                onTap: readOnly
+                    ? null
+                    : () => _upsertConnection(context, editIndex: i),
                 title: Text((items[i]['type'] ?? '').toString()),
                 subtitle: Text(
                   'Size: ${items[i]['size'] ?? '-'}   |   Secured at: ${items[i]['secured'] ?? '-'}   |   Insertion date: ${items[i]['date'] ?? '-'}',
@@ -725,7 +1016,7 @@ class PatientTabBody extends StatelessWidget {
           ),
         if (!readOnly)
           TextButton.icon(
-            onPressed: () => _addConnection(context),
+            onPressed: () => _upsertConnection(context),
             icon: const Icon(Icons.add),
             label: const Text('Add connection'),
           ),
@@ -744,8 +1035,34 @@ class PatientTabBody extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _field('feed_milk', 'Milk type', hint: 'Breast milk / Formula / ...'),
+          if (!readOnly) ...[
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final m in const [
+                'EBM',
+                'Preterm Formula',
+                'Standard Formula',
+                'Fortified EBM',
+                'TPN',
+              ])
+                ActionChip(
+                  label: Text(m, style: const TextStyle(fontSize: 11.5)),
+                  onPressed: () => _updateImmediate('feed_milk', m),
+                ),
+            ]),
+            const SizedBox(height: 10),
+          ],
           _field('feed_amount', 'Quantity', hint: 'e.g. 15 ml'),
           _field('feed_freq', 'Interval', hint: 'e.g. every 3 hours'),
+          if (!readOnly) ...[
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final f in const ['q2h', 'q3h', 'q4h', 'Continuous'])
+                ActionChip(
+                  label: Text(f, style: const TextStyle(fontSize: 11.5)),
+                  onPressed: () => _updateImmediate('feed_freq', f),
+                ),
+            ]),
+            const SizedBox(height: 10),
+          ],
           _field('feed_notes', 'Notes', lines: 3),
         ]),
       );
@@ -1742,6 +2059,13 @@ class PatientTabBody extends StatelessWidget {
           const SizedBox(height: 12),
           SectionCard(
             title: 'Gas',
+            trailing: readOnly
+                ? null
+                : TextButton.icon(
+                    onPressed: () => _openGasQuickEntry(context),
+                    icon: const Icon(Icons.bolt_outlined, size: 16),
+                    label: const Text('Quick Gas Entry'),
+                  ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

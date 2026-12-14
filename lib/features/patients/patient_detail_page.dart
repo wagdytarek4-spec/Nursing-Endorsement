@@ -150,9 +150,8 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               _dialogField(p, 'consultant', 'Consultant'),
               _dialogField(p, 'sex', 'Sex'),
               _dialogField(p, 'ga', 'GA', hint: 'e.g. 33 wk'),
-              _dialogField(p, 'birth_date', 'Birth Date', hint: 'DD/MM/YYYY'),
-              _dialogField(p, 'admission_date', 'Admission Date',
-                  hint: 'DD/MM/YYYY'),
+              _dialogDateField(p, 'birth_date', 'Birth Date'),
+              _dialogDateField(p, 'admission_date', 'Admission Date'),
               _dialogField(p, 'age', 'Age', hint: 'e.g. 9d 15h'),
               _dialogField(p, 'weight', 'Weight', hint: 'e.g. 1230 g'),
               _dialogField(p, 'dx', 'Diagnosis', lines: 2),
@@ -169,6 +168,20 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
     );
     await patientStore.flushPatient(p.id);
     _updatePresence();
+  }
+
+  Widget _dialogDateField(Patient p, String key, String label) {
+    final ctrl = TextEditingController(text: p.g(key));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DatePickerTextField(
+        controller: ctrl,
+        label: label,
+        hint: 'DD/MM/YYYY',
+        onPicked: () =>
+            patientStore.updateField(p, key, ctrl.text.trim(), immediate: true),
+      ),
+    );
   }
 
   Widget _dialogField(

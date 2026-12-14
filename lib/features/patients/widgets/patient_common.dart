@@ -165,3 +165,84 @@ class _SyncedTextFieldState extends State<SyncedTextField> {
     );
   }
 }
+
+/// Formats a [DateTime] as `DD/MM/YYYY`.
+String formatShortDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, "0")}/${d.month.toString().padLeft(2, "0")}/${d.year}';
+
+/// Formats a [DateTime] as `YYYY-MM-DD`.
+String formatIsoDate(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, "0")}-${d.day.toString().padLeft(2, "0")}';
+
+/// Formats a [DateTime] as `YYYY-MM-DD HH:mm`.
+String formatIsoDateTime(DateTime d) =>
+    '${formatIsoDate(d)} ${d.hour.toString().padLeft(2, "0")}:${d.minute.toString().padLeft(2, "0")}';
+
+/// TextField with an inline calendar/time picker button for fast date entry.
+class DatePickerTextField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final bool includeTime;
+  final bool isoDateOnly;
+  final VoidCallback? onPicked;
+
+  const DatePickerTextField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.includeTime = false,
+    this.isoDateOnly = false,
+    this.onPicked,
+  });
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2035),
+    );
+    if (pickedDate == null || !context.mounted) return;
+    if (includeTime) {
+      final pickedTime = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(now),
+      );
+      if (pickedTime == null) return;
+      final dt = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+      controller.text = formatIsoDateTime(dt);
+    } else {
+      controller.text =
+          isoDateOnly ? formatIsoDate(pickedDate) : formatShortDate(pickedDate);
+    }
+    onPicked?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        suffixIcon: IconButton(
+          tooltip: includeTime ? 'Pick date & time' : 'Pick date',
+          icon: Icon(
+            includeTime ? Icons.event_available_outlined : Icons.calendar_today,
+            size: 18,
+          ),
+          onPressed: () => _pick(context),
+        ),
+      ),
+    );
+  }
+}
