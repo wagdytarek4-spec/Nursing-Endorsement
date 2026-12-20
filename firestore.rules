@@ -101,6 +101,13 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Shared clinical settings (e.g. customizable lab test names)
+    match /settings/{docId} {
+      allow read: if isApproved();
+      allow create, update: if canEditClinical();
+      allow delete: if isAdmin();
+    }
+
     // Live staff presence heartbeats
     match /presence/{uid} {
       allow read: if isApproved();

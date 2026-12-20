@@ -9,27 +9,9 @@ import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
 import 'clinical_calculators_tab.dart';
 import 'isbar_handover_tab.dart';
+import 'lab_sheet_section.dart';
 import 'patient_common.dart';
 import 'patient_print_exporter.dart';
-
-const List<String> commonLabs = [
-  'Hb',
-  'HCT',
-  'PLT',
-  'TLC',
-  'CRP',
-  'Procal',
-  'Na',
-  'K',
-  'Ca',
-  'Creat',
-  'Urea',
-  'TSB',
-  'DSB',
-  'ALT',
-  'AST',
-  'Albumin',
-];
 
 String _formatStamp(DateTime dt) =>
     '${dt.day.toString().padLeft(2, "0")}/${dt.month.toString().padLeft(2, "0")}/${dt.year} ${dt.hour.toString().padLeft(2, "0")}:${dt.minute.toString().padLeft(2, "0")}';
@@ -270,14 +252,16 @@ class PatientTabBody extends StatelessWidget {
     if (!edit && items.isNotEmpty) {
       final dated = items
           .where((line) =>
-              line.split('|').length > 2 && line.split('|')[2].trim().isNotEmpty)
+              line.split('|').length > 2 &&
+              extractLabDayKey(line.split('|')[2]) != 'Undated')
           .toList();
       if (dated.isNotEmpty) {
-        dated.sort((a, b) => a.split('|')[2].compareTo(b.split('|')[2]));
-        final latestDate = dated.last.split('|')[2].trim();
+        dated.sort((a, b) => extractLabDayKey(a.split('|')[2])
+            .compareTo(extractLabDayKey(b.split('|')[2])));
+        final latestDay = extractLabDayKey(dated.last.split('|')[2]);
         items.removeWhere((line) =>
             line.split('|').length > 2 &&
-            line.split('|')[2].trim() != latestDate);
+            extractLabDayKey(line.split('|')[2]) != latestDay);
       }
     }
     if (items.isEmpty) return _txt('');
@@ -360,112 +344,6 @@ class PatientTabBody extends StatelessWidget {
           ),
       ]),
     );
-  }
-
-  Future<void> _addLab(BuildContext context) async {
-    final date = TextEditingController(text: formatIsoDateTime(DateTime.now()));
-    final ctrls = <String, TextEditingController>{
-      for (final lab in commonLabs) lab: TextEditingController(),
-    };
-    final customName = TextEditingController();
-    final customVal = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Add Labs (Batch Entry)'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DatePickerTextField(
-                  controller: date,
-                  label: 'Date / time performed',
-                  includeTime: true,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Fill only the tests you have — leave others blank:',
-                  style: TextStyle(fontSize: 12, color: MC.muted),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final lab in commonLabs)
-                      SizedBox(
-                        width: 110,
-                        child: TextField(
-                          controller: ctrls[lab],
-                          decoration: InputDecoration(labelText: lab),
-                        ),
-                      ),
-                  ],
-                ),
-                const Divider(height: 20),
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: customName,
-                      decoration:
-                          const InputDecoration(labelText: 'Other test name'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: customVal,
-                      decoration: const InputDecoration(labelText: 'Value'),
-                    ),
-                  ),
-                ]),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save Labs'),
-          ),
-        ],
-      ),
-    );
-
-    final dVal = date.text.trim();
-    final newEntries = <String>[];
-    if (ok == true) {
-      for (final lab in commonLabs) {
-        final v = ctrls[lab]!.text.trim();
-        if (v.isNotEmpty) {
-          newEntries.add('$lab|$v|$dVal');
-        }
-      }
-      final cName = customName.text.trim();
-      final cVal = customVal.text.trim();
-      if (cName.isNotEmpty && cVal.isNotEmpty) {
-        newEntries.add('$cName|$cVal|$dVal');
-      }
-    }
-
-    date.dispose();
-    for (final c in ctrls.values) {
-      c.dispose();
-    }
-    customName.dispose();
-    customVal.dispose();
-
-    if (newEntries.isNotEmpty) {
-      _updateImmediate('labs', [...p.lines('labs'), ...newEntries].join('\n'));
-    }
   }
 
   Future<void> _openGasQuickEntry(BuildContext context) async {
@@ -2041,21 +1919,7 @@ class PatientTabBody extends StatelessWidget {
           child: _field('rounds', 'Daily rounds notes', lines: 8),
         ),
       3 => Column(children: [
-          SectionCard(
-            title: 'Labs',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _labRows(true),
-                if (!readOnly)
-                  TextButton.icon(
-                    onPressed: () => _addLab(context),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add lab'),
-                  ),
-              ],
-            ),
-          ),
+          LabSheetSection(patient: p, readOnly: readOnly),
           const SizedBox(height: 12),
           SectionCard(
             title: 'Gas',

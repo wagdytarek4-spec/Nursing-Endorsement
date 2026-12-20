@@ -32,6 +32,24 @@ class AppState extends ChangeNotifier {
   static const defaultDeptId = defaultDepartmentId;
   static const defaultDeptName = 'NICU';
   static const _themePrefKey = 'app_theme_preference';
+  static const List<String> defaultLabNames = [
+    'Hb',
+    'HCT',
+    'PLT',
+    'TLC',
+    'CRP',
+    'Procal',
+    'Na',
+    'K',
+    'Ca',
+    'Creat',
+    'Urea',
+    'TSB',
+    'DSB',
+    'ALT',
+    'AST',
+    'Albumin',
+  ];
 
   bool _started = false;
   bool _prefsLoaded = false;
@@ -51,6 +69,7 @@ class AppState extends ChangeNotifier {
   List<Department> departments = const [
     Department(id: defaultDeptId, name: defaultDeptName, order: 0),
   ];
+  List<String> labNames = List<String>.from(defaultLabNames);
   List<PresenceUser> onlineUsers = [];
   List<FollowUpAlert> activeAlerts = [];
 
@@ -62,6 +81,7 @@ class AppState extends ChangeNotifier {
   SharedPreferences? _prefs;
   StreamSubscription? _userSub;
   StreamSubscription? _deptSub;
+  StreamSubscription? _labsSub;
   StreamSubscription? _presenceSub;
   Timer? _heartbeatTimer;
   Timer? _reminderTimer;
@@ -352,10 +372,77 @@ class AppState extends ChangeNotifier {
       _updatePresence(online: false);
     });
 
-    // 4. Follow Up reminder ticker
+    // 4. Custom lab test names
+    _labsSub = db.collection('settings').doc('labs').snapshots().listen((doc) {
+      final data = doc.data();
+      if (data != null && data['names'] is List) {
+        final loaded = <String>[
+          for (final item in (data['names'] as List))
+            if (item.toString().trim().isNotEmpty) item.toString().trim(),
+        ];
+        if (loaded.isNotEmpty) {
+          labNames = loaded;
+          _prefs?.setStringList('custom_lab_names', labNames);
+          notifyListeners();
+        }
+      }
+    }, onError: (_) {
+      final cached = _prefs?.getStringList('custom_lab_names');
+      if (cached != null && cached.isNotEmpty) {
+        labNames = cached;
+        notifyListeners();
+      }
+    });
+
+    // 5. Follow Up reminder ticker
     _reminderTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       _evaluateFollowUpReminders();
     });
+  }
+
+  Future<String?> addLabName(String rawName) async {
+    if (!canEditPatients) {
+      return 'Read-only role (${currentRole.label}) cannot modify lab tests.';
+    }
+    final clean = rawName.trim().replaceAll('|', '/');
+    if (clean.isEmpty) return 'Enter a lab test name';
+    if (labNames.any((x) => x.toLowerCase() == clean.toLowerCase())) {
+      return 'Lab test "$clean" already exists';
+    }
+    labNames = [...labNames, clean];
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setStringList('custom_lab_names', labNames);
+    } catch (_) {}
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('settings').doc('labs').set({
+        'names': labNames,
+        'updatedBy': currentUserName,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> removeLabName(String name) async {
+    if (!canEditPatients) {
+      return 'Read-only role (${currentRole.label}) cannot modify lab tests.';
+    }
+    labNames = labNames.where((x) => x != name).toList();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setStringList('custom_lab_names', labNames);
+    } catch (_) {}
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('settings').doc('labs').set({
+        'names': labNames,
+        'updatedBy': currentUserName,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+    return null;
   }
 
   Future<void> stop() async {
@@ -374,6 +461,7 @@ class AppState extends ChangeNotifier {
     _latestPatientsSnapshot = [];
     await _userSub?.cancel();
     await _deptSub?.cancel();
+    await _labsSub?.cancel();
     await _presenceSub?.cancel();
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();
