@@ -13,6 +13,41 @@ String _htmlEscape(String value) => value
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 
+/// Formats any date string without the year (keeps `DD/MM`, optionally keeping time).
+String formatDateWithoutYear(String raw, {bool keepTime = false}) {
+  final text = raw.trim();
+  if (text.isEmpty) return '';
+
+  String result = text;
+  // ISO: YYYY-MM-DD or YYYY/MM/DD
+  final isoMatch = RegExp(r'\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b');
+  result = result.replaceAllMapped(isoMatch, (m) {
+    final month = m.group(2)!.padLeft(2, '0');
+    final day = m.group(3)!.padLeft(2, '0');
+    return '$day/$month';
+  });
+
+  // DMY: DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (4-digit or 2-digit year)
+  final dmyMatch = RegExp(r'\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b');
+  result = result.replaceAllMapped(dmyMatch, (m) {
+    final day = m.group(1)!.padLeft(2, '0');
+    final month = m.group(2)!.padLeft(2, '0');
+    return '$day/$month';
+  });
+
+  if (!keepTime) {
+    result = result.replaceAll(RegExp(r'\s*T?\d{1,2}:\d{2}(:\d{2})?'), '').trim();
+  } else {
+    result = result.replaceAll('T', ' ').trim();
+  }
+  return result;
+}
+
+bool _isHbTest(String name) {
+  final key = name.trim().toLowerCase();
+  return key == 'hb' || key == 'hgb';
+}
+
 String buildEndorsementPrintHtml({
   required List<Patient> patients,
   required String departmentName,
@@ -20,9 +55,14 @@ String buildEndorsementPrintHtml({
   String chargeNurse = '',
   String shift = '',
 }) {
-  String show(String value) => value.trim().isEmpty
-      ? '-'
-      : _htmlEscape(value.trim()).replaceAll('\n', '<br>');
+  String esc(String value) =>
+      _htmlEscape(value.trim()).replaceAll('\n', '<br>');
+
+  void addField(List<String> lines, String label, String value) {
+    final clean = value.trim();
+    if (clean.isEmpty) return;
+    lines.add('$label: ${esc(clean)}');
+  }
 
   final deptUpper = _htmlEscape(departmentName.toUpperCase());
   final subtitle = showNicuSticker
@@ -37,7 +77,7 @@ String buildEndorsementPrintHtml({
   final out = StringBuffer('''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>$deptUpper Endorsement</title><style>
-@page { size: A4 landscape; margin: 8mm; }
+@page { size: A4 landscape; margin: 7mm; }
 * { box-sizing: border-box; }
 body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; font-size: 8pt; }
 h1 { text-align: center; color: #173B5E; font-size: 19pt; letter-spacing: 1.2px; margin: 0 0 1.5mm; font-weight: 800; }
@@ -46,23 +86,27 @@ h1 { text-align: center; color: #173B5E; font-size: 19pt; letter-spacing: 1.2px;
 .top-header h1 { padding-top:2mm; }
 .nicu-sticker { position:absolute; right:0; top:0; width:26mm; height:23mm; object-fit:contain; }
 .brand-line { width:42mm; height:2px; background:#168C91; margin:0 auto 4mm; }
-.header-fields { width:100%; border-collapse:separate; border-spacing:3px; margin-bottom:4mm; }
-.header-fields td { border:1px solid #B8CDD8; border-left:3px solid #168C91; border-radius:3px; padding:7px 8px; height:10mm; font-weight:bold; color:#173B5E; background:#F3F8FA; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-thead { display: table-header-group; }
-tr { page-break-inside: avoid; break-inside: avoid; }
-th, td { border: 1px solid #AABBC7; padding: 5px; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
-th { background: #173B5E; color:#fff; text-align: center; font-weight: bold; font-size: 7.5pt; border-color:#173B5E; }
-td { line-height: 1.3; }
-.patient { width: 15%; }
+.header-fields { width:100%; border-collapse:separate; border-spacing:3px; margin-bottom:3.5mm; }
+.header-fields td { border:1px solid #B8CDD8; border-left:3px solid #168C91; border-radius:3px; padding:6px 8px; height:9mm; font-weight:bold; color:#173B5E; background:#F3F8FA; }
+table.main { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.main thead { display: table-header-group; }
+table.main tr { page-break-inside: avoid; break-inside: avoid; }
+table.main > thead > tr > th, table.main > tbody > tr > td { border: 1px solid #AABBC7; padding: 4px 5px; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+table.main > thead > tr > th { background: #173B5E; color:#fff; text-align: center; font-weight: bold; font-size: 7.5pt; border-color:#173B5E; }
+table.main > tbody > tr > td { line-height: 1.3; }
+.patient { width: 14%; }
 th.patient { background:#173B5E; color:#fff; }
 td.patient { background:#EDF5F7; }
-.med { width: 14%; } .conn { width: 13%; } .feed { width: 12%; }
-.labs { width: 13%; } .vent { width: 13%; } .events { width: 20%; }
-.name { color:#173B5E; font-weight: bold; font-size: 9pt; margin-bottom: 3px; }
+.med { width: 13%; } .conn { width: 12%; } .feed { width: 11%; }
+.labs { width: 18%; } .vent { width: 13%; } .events { width: 19%; }
+.name { color:#173B5E; font-weight: bold; font-size: 9pt; margin-bottom: 2px; }
 .crit { color:#B91C1C; font-weight:bold; }
 .abn { color:#B45309; font-weight:bold; }
-hr { border: 0; border-top: 1px solid #C7D9E1; margin: 4px 0; }
+table.labs-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.labs-grid td { border: 0; padding: 1px 6px 1px 0; vertical-align: top; text-align: left; font-size: 7.5pt; line-height: 1.25; }
+table.labs-grid td:last-child { padding-right: 0; }
+.gas-line { margin-top: 3px; padding-top: 2px; border-top: 1px solid #D5E2E8; font-size: 7.5pt; }
+hr { border: 0; border-top: 1px solid #C7D9E1; margin: 3px 0; }
 @media screen { body { padding: 12px; background:#F5F8FA; } }
 </style></head><body>
 <div class="top-header">
@@ -72,7 +116,7 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
 </div>
 <div class="brand-line"></div>
 <table class="header-fields"><tr><td>Charge Nurse: $chargeDisplay</td><td>Date: <span id="printDate"></span></td><td>Time: <span id="printTime"></span></td><td>Shift: $shiftDisplay</td></tr></table>
-<table><thead><tr>
+<table class="main"><thead><tr>
 <th class="patient">Patient information</th><th class="med">Medication</th>
 <th class="conn">Connection</th><th class="feed">Feeding</th>
 <th class="labs">Labs</th><th class="vent">Ventilator / Support</th>
@@ -80,137 +124,284 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
 </tr></thead><tbody>''');
 
   for (final baby in patients) {
+    // ---- 1. Patient Information (hide empty, strip year from dates) ----
+    final patientName = baby.g('name').trim();
     final pma = computeNeonatalAge(baby);
-    final patient = '''<div class="name">${show(baby.g('name'))}</div>
-MRN: ${show(baby.g('mrn'))}<br>Age: ${show(baby.g('age'))}${pma != null ? ' · PMA: ${show(pma.pmaFormatted)}' : ''}<br>
-Sex: ${show(baby.g('sex'))}<br>GA: ${show(baby.g('ga'))}<br>
-Weight: ${show(baby.g('weight'))}<br>Consultant: ${show(baby.g('consultant'))}<br>
-Birth: ${show(baby.g('birth_date'))}<br>Admission: ${show(baby.g('admission_date'))}<br>
-Diagnosis: ${show(baby.g('dx'))}''';
+    final patientLines = <String>[];
+    addField(patientLines, 'Bed', baby.g('bed'));
+    addField(patientLines, 'MRN', baby.g('mrn'));
+    final ageVal = baby.g('age').trim();
+    if (ageVal.isNotEmpty || pma != null) {
+      final parts = <String>[
+        if (ageVal.isNotEmpty) 'Age: ${esc(ageVal)}',
+        if (pma != null) 'PMA: ${esc(pma.pmaFormatted)}',
+      ];
+      patientLines.add(parts.join(' · '));
+    }
+    addField(patientLines, 'Sex', baby.g('sex'));
+    addField(patientLines, 'GA', baby.g('ga'));
+    addField(patientLines, 'Weight', baby.g('weight'));
+    addField(patientLines, 'Consultant', baby.g('consultant'));
+    addField(patientLines, 'Birth', formatDateWithoutYear(baby.g('birth_date')));
+    addField(patientLines, 'Admission',
+        formatDateWithoutYear(baby.g('admission_date')));
+    addField(patientLines, 'Diagnosis', baby.g('dx'));
+    final patientHtml =
+        '${patientName.isNotEmpty ? '<div class="name">${esc(patientName)}</div>' : ''}${patientLines.join('<br>')}';
 
-    final meds = <String>[
-      ...baby.records('med_records').map((m) =>
-          '${m['category'] ?? ''}: ${m['name'] ?? ''} (Start: ${m['start'] ?? '-'}; Stop: ${(m['stop'] ?? '').toString().isEmpty ? 'Ongoing' : m['stop']}) ${m['notes'] ?? ''}'),
-      ...baby.lines('meds'),
-      if (baby.g('abx').trim().isNotEmpty)
-        'Antibiotics / cultures: ${baby.g('abx').trim()}',
-    ];
-    final medication = meds.isEmpty ? '-' : meds.map(show).join('<br>');
+    // ---- 2. Medication (name + start date without year ONLY, no category) ----
+    final meds = <String>[];
+    for (final m in baby.records('med_records')) {
+      final name = (m['name'] ?? '').toString().trim();
+      final start = formatDateWithoutYear((m['start'] ?? '').toString());
+      if (name.isEmpty && start.isEmpty) continue;
+      if (start.isNotEmpty) {
+        meds.add('${esc(name)} ($start)');
+      } else {
+        meds.add(esc(name));
+      }
+    }
+    for (final line in baby.lines('meds')) {
+      final clean = formatDateWithoutYear(line.trim());
+      if (clean.isNotEmpty) meds.add(esc(clean));
+    }
+    final abx = baby.g('abx').trim();
+    if (abx.isNotEmpty) {
+      meds.add('Antibiotics / cultures: ${esc(formatDateWithoutYear(abx))}');
+    }
+    final medicationHtml = meds.join('<br>');
 
-    final connections = baby.records('connections');
-    final connectionHtml = connections.isEmpty
-        ? '-'
-        : connections
-            .map((c) =>
-                '<b>${show((c['type'] ?? '').toString())}</b><br>Size: ${show((c['size'] ?? '').toString())}<br>Secured at: ${show((c['secured'] ?? '').toString())}<br>Insertion: ${show((c['date'] ?? '').toString())}')
-            .join('<hr>');
+    // ---- 3. Connections (hide empty, strip year) ----
+    final connectionParts = <String>[];
+    for (final c in baby.records('connections')) {
+      final cLines = <String>[];
+      final type = (c['type'] ?? '').toString().trim();
+      if (type.isNotEmpty) cLines.add('<b>${esc(type)}</b>');
+      addField(cLines, 'Size', (c['size'] ?? '').toString());
+      addField(cLines, 'Secured at', (c['secured'] ?? '').toString());
+      addField(
+        cLines,
+        'Insertion',
+        formatDateWithoutYear((c['date'] ?? '').toString()),
+      );
+      if (cLines.isNotEmpty) connectionParts.add(cLines.join('<br>'));
+    }
+    final connectionHtml = connectionParts.join('<hr>');
 
-    final feeding = '''Status / route: ${show(baby.g('feed_route'))}<br>
-Milk: ${show(baby.g('feed_milk'))}<br>Quantity: ${show(baby.g('feed_amount'))}<br>
-Interval: ${show(baby.g('feed_freq'))}<br>Notes: ${show(baby.g('feed_notes'))}''';
+    // ---- 4. Feeding (hide empty) ----
+    final feedLines = <String>[];
+    addField(feedLines, 'Status / route', baby.g('feed_route'));
+    addField(feedLines, 'Milk', baby.g('feed_milk'));
+    addField(feedLines, 'Quantity', baby.g('feed_amount'));
+    addField(feedLines, 'Interval', baby.g('feed_freq'));
+    addField(feedLines, 'Notes', baby.g('feed_notes'));
+    final feedingHtml = feedLines.join('<br>');
 
-    final labItems = <String>[
-      ...baby.lines('labs').map((line) {
-        final parts = line.split('|');
-        final name = parts[0];
-        final val = parts.length > 1 ? parts[1] : '';
-        final dt = parts.length > 2 ? parts[2] : '-';
-        final flag = evaluateLabValue(name, val);
-        final formatted = '${show(name)}: ${show(val)}  (Date: ${show(dt)})';
-        if (flag != null && flag.severity.isCritical) {
-          return '<span class="crit">$formatted [${flag.severity.shortLabel}]</span>';
-        }
-        if (flag != null && flag.severity.isAbnormal) {
-          return '<span class="abn">$formatted [${flag.severity.shortLabel}]</span>';
-        }
-        return formatted;
-      }),
-      if (baby.g('gas').trim().isNotEmpty)
-        () {
-          final gasFlags = evaluateBloodGas(baby.g('gas'));
-          final gasText = 'Gas: ${show(baby.g('gas').trim())}';
-          if (gasFlags.any((f) => f.severity.isCritical)) {
-            return '<span class="crit">$gasText</span>';
-          }
-          if (gasFlags.isNotEmpty) {
-            return '<span class="abn">$gasText</span>';
-          }
-          return gasText;
-        }(),
-    ];
-    final labsHtml = labItems.isEmpty ? '-' : labItems.join('<br>');
+    // ---- 5. Labs (2 side-by-side per row; date DD/MM ONLY next to Hb) ----
+    final labCells = <String>[];
+    for (final line in baby.lines('labs')) {
+      final parts = line.split('|');
+      final name = parts.isNotEmpty ? parts[0].trim() : '';
+      final val = parts.length > 1 ? parts[1].trim() : '';
+      final dt = parts.length > 2 ? formatDateWithoutYear(parts[2]) : '';
+      if (name.isEmpty || val.isEmpty) continue;
 
-    final ventilation = '''Support: ${show(baby.g('vent_type'))}<br>
-Mode: ${show(baby.g('vent_mode'))}<br>PEEP: ${show(baby.g('vent_peep'))}<br>
-PIP: ${show(baby.g('vent_pip').isEmpty ? baby.g('vent_bip') : baby.g('vent_pip'))}<br>Flow: ${show(baby.g('vent_flow'))}<br>FiO2: ${show(baby.g('vent_fio2'))}<br>
-Rate: ${show(baby.g('vent_rate'))}<br>Notes: ${show(baby.g('vent_notes'))}''';
+      final flag = evaluateLabValue(name, val);
+      final base = _isHbTest(name) && dt.isNotEmpty
+          ? '${esc(name)}: ${esc(val)} (${esc(dt)})'
+          : '${esc(name)}: ${esc(val)}';
 
+      if (flag != null && flag.severity.isCritical) {
+        labCells.add('<span class="crit">$base [${flag.severity.shortLabel}]</span>');
+      } else if (flag != null && flag.severity.isAbnormal) {
+        labCells.add('<span class="abn">$base [${flag.severity.shortLabel}]</span>');
+      } else {
+        labCells.add(base);
+      }
+    }
+
+    final labsBuf = StringBuffer();
+    if (labCells.isNotEmpty) {
+      labsBuf.write('<table class="labs-grid"><tbody>');
+      for (var i = 0; i < labCells.length; i += 2) {
+        final left = labCells[i];
+        final right = (i + 1 < labCells.length) ? labCells[i + 1] : '';
+        labsBuf.write('<tr><td>$left</td><td>$right</td></tr>');
+      }
+      labsBuf.write('</tbody></table>');
+    }
+    final gasRaw = baby.g('gas').trim();
+    if (gasRaw.isNotEmpty) {
+      final gasFlags = evaluateBloodGas(gasRaw);
+      final gasText = 'Gas: ${esc(formatDateWithoutYear(gasRaw, keepTime: true))}';
+      final styledGas = gasFlags.any((f) => f.severity.isCritical)
+          ? '<span class="crit">$gasText</span>'
+          : gasFlags.isNotEmpty
+              ? '<span class="abn">$gasText</span>'
+              : gasText;
+      labsBuf.write(
+        labCells.isEmpty ? styledGas : '<div class="gas-line">$styledGas</div>',
+      );
+    }
+    final labsHtml = labsBuf.toString();
+
+    // ---- 6. Ventilation (hide empty) ----
+    final ventLines = <String>[];
+    addField(ventLines, 'Support', baby.g('vent_type'));
+    addField(ventLines, 'Mode', baby.g('vent_mode'));
+    addField(ventLines, 'PEEP', baby.g('vent_peep'));
+    addField(
+      ventLines,
+      'PIP',
+      baby.g('vent_pip').isEmpty ? baby.g('vent_bip') : baby.g('vent_pip'),
+    );
+    addField(ventLines, 'Flow', baby.g('vent_flow'));
+    addField(ventLines, 'FiO2', baby.g('vent_fio2'));
+    addField(ventLines, 'Rate', baby.g('vent_rate'));
+    addField(ventLines, 'Notes', baby.g('vent_notes'));
+    final ventilationHtml = ventLines.join('<br>');
+
+    // ---- 7. Events & Others (hide empty, strip year from all dates) ----
     final otherParts = <String>[];
     final ioRecords = baby.records('io_records');
     if (ioRecords.isNotEmpty) {
+      final summary = (ioRecords.last['summary'] ?? '').toString().trim();
+      if (summary.isNotEmpty) {
+        otherParts.add(
+          '<b>Latest I/O Balance</b><br>${esc(formatDateWithoutYear(summary, keepTime: true))}',
+        );
+      }
+    }
+    final lastHandover = baby.g('last_handover').trim();
+    if (lastHandover.isNotEmpty) {
       otherParts.add(
-        '<b>Latest I/O Balance</b><br>${show((ioRecords.last['summary'] ?? '').toString())}',
+        '<b>Last Shift Handover</b><br>${esc(formatDateWithoutYear(lastHandover, keepTime: true))}',
       );
     }
-    if (baby.g('last_handover').trim().isNotEmpty) {
-      otherParts.add(
-        '<b>Last Shift Handover</b><br>${show(baby.g('last_handover'))}',
-      );
+
+    final eventItems = <String>[];
+    for (final e in baby.records('events')) {
+      final date = formatDateWithoutYear((e['date'] ?? '').toString(), keepTime: true);
+      final eventText = (e['event'] ?? '').toString().trim();
+      final action = (e['action'] ?? '').toString().trim();
+      if (date.isEmpty && eventText.isEmpty && action.isEmpty) continue;
+      final head = [
+        if (date.isNotEmpty) esc(date),
+        if (eventText.isNotEmpty) esc(eventText),
+      ].join(' - ');
+      final lines = <String>[
+        if (head.isNotEmpty) head,
+        if (action.isNotEmpty) 'Action: ${esc(action)}',
+      ];
+      eventItems.add(lines.join('<br>'));
     }
-    final events = baby.records('events');
-    if (events.isNotEmpty) {
-      otherParts.add(
-        '<b>Events</b><br>${events.map((e) => '${show((e['date'] ?? '').toString())} - ${show((e['event'] ?? '').toString())}<br>Action: ${show((e['action'] ?? '').toString())}').join('<hr>')}',
-      );
+    if (eventItems.isNotEmpty) {
+      otherParts.add('<b>Events</b><br>${eventItems.join('<hr>')}');
     }
-    final followUps = baby.records('follow_ups');
-    if (followUps.isNotEmpty) {
-      otherParts.add(
-        '<b>Follow Up</b><br>${followUps.map((f) {
-          final donePrefix = f['done'] == true ? '[Done] ' : '';
-          return '$donePrefix${show((f['timestamp'] ?? '').toString())}: ${show((f['note'] ?? '').toString())}';
-        }).join('<hr>')}',
-      );
+
+    final todoItems = <String>[];
+    for (final t in baby.records('todos')) {
+      final task = (t['task'] ?? '').toString().trim();
+      if (task.isEmpty) continue;
+      final prefix = t['done'] == true ? '[Done] ' : '';
+      final due = formatDateWithoutYear((t['due'] ?? '').toString(), keepTime: true);
+      todoItems.add(due.isNotEmpty ? '$prefix${esc(task)} ($due)' : '$prefix${esc(task)}');
     }
+    if (todoItems.isNotEmpty) {
+      otherParts.add('<b>To Do</b><br>${todoItems.join('<br>')}');
+    }
+
+    final fuItems = <String>[];
+    for (final f in baby.records('follow_ups')) {
+      final note = (f['note'] ?? '').toString().trim();
+      if (note.isEmpty) continue;
+      final donePrefix = f['done'] == true ? '[Done] ' : '';
+      final ts = formatDateWithoutYear((f['timestamp'] ?? '').toString(), keepTime: true);
+      fuItems.add(ts.isNotEmpty ? '$donePrefix$ts: ${esc(note)}' : '$donePrefix${esc(note)}');
+    }
+    if (fuItems.isNotEmpty) {
+      otherParts.add('<b>Follow Up</b><br>${fuItems.join('<hr>')}');
+    }
+
     if (baby.g('history').trim().isNotEmpty) {
-      otherParts.add('<b>History</b><br>${show(baby.g('history'))}');
+      otherParts.add(
+        '<b>History</b><br>${esc(formatDateWithoutYear(baby.g('history'), keepTime: true))}',
+      );
     }
     if (baby.g('rounds').trim().isNotEmpty) {
-      otherParts.add('<b>Rounds</b><br>${show(baby.g('rounds'))}');
+      otherParts.add(
+        '<b>Rounds</b><br>${esc(formatDateWithoutYear(baby.g('rounds'), keepTime: true))}',
+      );
     }
     if (baby.g('imaging').trim().isNotEmpty) {
-      otherParts.add('<b>Imaging</b><br>${show(baby.g('imaging'))}');
-    }
-    final imagingRecords = baby.records('imaging_records');
-    if (imagingRecords.isNotEmpty) {
       otherParts.add(
-        '<b>Imaging studies</b><br>${imagingRecords.map((r) => '${show((r['type'] ?? '').toString())} — ${show((r['date'] ?? '').toString())}<br>${show((r['result'] ?? '').toString())}').join('<hr>')}',
+        '<b>Imaging</b><br>${esc(formatDateWithoutYear(baby.g('imaging'), keepTime: true))}',
       );
     }
-    final cultures = baby.records('cultures');
-    if (cultures.isNotEmpty) {
-      otherParts.add(
-        '<b>Cultures</b><br>${cultures.map((r) => '${show((r['type'] ?? '').toString())} — ${show((r['date'] ?? '').toString())}<br>${show((r['result'] ?? 'Pending').toString())}').join('<hr>')}',
-      );
+
+    final imgItems = <String>[];
+    for (final r in baby.records('imaging_records')) {
+      final type = (r['type'] ?? '').toString().trim();
+      final date = formatDateWithoutYear((r['date'] ?? '').toString(), keepTime: true);
+      final consultant = (r['consultant'] ?? '').toString().trim();
+      final result = (r['result'] ?? '').toString().trim();
+      if (type.isEmpty && result.isEmpty && consultant.isEmpty) continue;
+      final head = [if (type.isNotEmpty) esc(type), if (date.isNotEmpty) esc(date)].join(' — ');
+      final lines = <String>[
+        if (head.isNotEmpty) head,
+        if (consultant.isNotEmpty) 'Consultant: ${esc(consultant)}',
+        if (result.isNotEmpty) esc(result),
+      ];
+      imgItems.add(lines.join('<br>'));
     }
-    final bloodProducts = baby.records('blood_products');
-    if (bloodProducts.isNotEmpty) {
-      otherParts.add(
-        '<b>Blood Products</b><br>${bloodProducts.map((r) => '${show((r['type'] ?? '').toString())} — ${show((r['volume'] ?? '').toString())} ml — ${show((r['date'] ?? '').toString())}').join('<hr>')}',
-      );
+    if (imgItems.isNotEmpty) {
+      otherParts.add('<b>Imaging studies</b><br>${imgItems.join('<hr>')}');
     }
+
+    final cultItems = <String>[];
+    for (final r in baby.records('cultures')) {
+      final type = (r['type'] ?? '').toString().trim();
+      final date = formatDateWithoutYear((r['date'] ?? '').toString(), keepTime: true);
+      final result = (r['result'] ?? '').toString().trim();
+      if (type.isEmpty && result.isEmpty) continue;
+      final head = [if (type.isNotEmpty) esc(type), if (date.isNotEmpty) esc(date)].join(' — ');
+      final lines = <String>[if (head.isNotEmpty) head, if (result.isNotEmpty) esc(result)];
+      cultItems.add(lines.join('<br>'));
+    }
+    if (cultItems.isNotEmpty) {
+      otherParts.add('<b>Cultures</b><br>${cultItems.join('<hr>')}');
+    }
+
+    final bpItems = <String>[];
+    for (final r in baby.records('blood_products')) {
+      final type = (r['type'] ?? '').toString().trim();
+      final vol = (r['volume'] ?? '').toString().trim();
+      final date = formatDateWithoutYear((r['date'] ?? '').toString(), keepTime: true);
+      final segs = <String>[
+        if (type.isNotEmpty) esc(type),
+        if (vol.isNotEmpty) '${esc(vol)} ml',
+        if (date.isNotEmpty) esc(date),
+      ];
+      if (segs.isNotEmpty) bpItems.add(segs.join(' — '));
+    }
+    if (bpItems.isNotEmpty) {
+      otherParts.add('<b>Blood Products</b><br>${bpItems.join('<hr>')}');
+    }
+
     final noteParts = <String>[];
     for (final entry in baby.data.entries) {
-      if (entry.key.toLowerCase().contains('note') &&
+      final keyLower = entry.key.toLowerCase();
+      if (keyLower.contains('note') &&
           entry.value.trim().isNotEmpty &&
-          entry.key.toLowerCase() != 'follow_ups') {
+          keyLower != 'follow_ups' &&
+          keyLower != 'feed_notes' &&
+          keyLower != 'vent_notes') {
         noteParts.add(
-          '<b>${show(entry.key.replaceAll('_', ' '))}:</b> ${show(entry.value.trim())}',
+          '<b>${esc(entry.key.replaceAll('_', ' '))}:</b> ${esc(formatDateWithoutYear(entry.value.trim(), keepTime: true))}',
         );
       }
     }
     for (final key in [
-      'med_records',
       'imaging_records',
       'cultures',
       'blood_products',
@@ -218,15 +409,15 @@ Rate: ${show(baby.g('vent_rate'))}<br>Notes: ${show(baby.g('vent_notes'))}''';
       for (final record in baby.records(key)) {
         final note = (record['notes'] ?? '').toString().trim();
         if (note.isNotEmpty) {
-          final section = key == 'med_records'
-              ? 'Medication'
-              : key == 'imaging_records'
-                  ? 'Imaging'
-                  : key == 'cultures'
-                      ? 'Culture'
-                      : 'Blood Product';
+          final section = key == 'imaging_records'
+              ? 'Imaging'
+              : key == 'cultures'
+                  ? 'Culture'
+                  : 'Blood Product';
+          final label = (record['name'] ?? record['type'] ?? '').toString().trim();
+          final prefix = label.isNotEmpty ? '$section — ${esc(label)}' : section;
           noteParts.add(
-            '<b>$section — ${show((record['name'] ?? record['type'] ?? '').toString())}:</b> ${show(note)}',
+            '<b>$prefix:</b> ${esc(formatDateWithoutYear(note, keepTime: true))}',
           );
         }
       }
@@ -234,16 +425,16 @@ Rate: ${show(baby.g('vent_rate'))}<br>Notes: ${show(baby.g('vent_notes'))}''';
     if (noteParts.isNotEmpty) {
       otherParts.add('<b>Section Notes</b><br>${noteParts.join('<br>')}');
     }
-    final others = otherParts.isEmpty ? '-' : otherParts.join('<hr>');
+    final othersHtml = otherParts.join('<hr>');
 
     out.write(
-      '<tr><td class="patient">$patient</td><td>$medication</td><td>$connectionHtml</td><td>$feeding</td><td>$labsHtml</td><td>$ventilation</td><td>$others</td></tr>',
+      '<tr><td class="patient">$patientHtml</td><td>$medicationHtml</td><td>$connectionHtml</td><td>$feedingHtml</td><td>$labsHtml</td><td>$ventilationHtml</td><td>$othersHtml</td></tr>',
     );
   }
 
   out.write('''</tbody></table>
 <script>
-(function(){var n=new Date();var d=document.getElementById('printDate');var t=document.getElementById('printTime');if(d)d.textContent=n.toLocaleDateString();if(t)t.textContent=n.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});})();
+(function(){var n=new Date();var d=document.getElementById('printDate');var t=document.getElementById('printTime');if(d){var dd=('0'+n.getDate()).slice(-2);var mm=('0'+(n.getMonth()+1)).slice(-2);d.textContent=dd+'/'+mm;}if(t)t.textContent=n.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});})();
 window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 400); });</script>
 </body></html>''');
 

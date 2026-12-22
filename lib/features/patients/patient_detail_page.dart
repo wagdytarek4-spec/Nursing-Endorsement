@@ -10,26 +10,28 @@ import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import 'patient_audit_log_page.dart';
 import 'widgets/patient_common.dart';
+import 'widgets/patient_share.dart';
 import 'widgets/patient_tabs.dart';
 
 const _tabs = [
-  ('Summary', Icons.grid_view_rounded, Color(0xFF1FA37A)),
-  ('History', Icons.history, Color(0xFF7B5CF0)),
-  ('Rounds', Icons.medical_services_outlined, Color(0xFF2F7DE1)),
-  ('Labs', Icons.science_outlined, Color(0xFFE0457B)),
-  ('Imaging', Icons.image_outlined, Color(0xFF3AA0E8)),
-  ('Culture', Icons.biotech, Color(0xFF8E65C5)),
-  ('Blood Products', Icons.bloodtype, Color(0xFFD64B55)),
-  ('Timeline', Icons.timeline, Color(0xFF547C9B)),
-  ('Rx', Icons.medication_outlined, Color(0xFF2EB872)),
-  ('Ventilation', Icons.air, Color(0xFF14A3B8)),
-  ('Connection', Icons.cable, Color(0xFF607D8B)),
-  ('Feeding', Icons.local_drink_outlined, Color(0xFFE08A1E)),
-  ('Event', Icons.event_note, Color(0xFFD45B72)),
-  ('Follow Up', Icons.assignment_turned_in_outlined, Color(0xFF00897B)),
-  ('ISBAR Shift', Icons.swap_horiz_rounded, Color(0xFF0E7490)),
+  ('Summary', Icons.grid_view_rounded, Color(0xFF10B981)),
+  ('History', Icons.history, Color(0xFF7C3AED)),
+  ('Rounds', Icons.medical_services_outlined, Color(0xFF2563EB)),
+  ('Labs', Icons.science_outlined, Color(0xFFE11D48)),
+  ('Imaging', Icons.image_outlined, Color(0xFF0EA5E9)),
+  ('Culture', Icons.biotech, Color(0xFF9333EA)),
+  ('Blood Products', Icons.bloodtype, Color(0xFFDC2626)),
+  ('Timeline', Icons.timeline, Color(0xFF475569)),
+  ('Rx', Icons.medication_outlined, Color(0xFF16A34A)),
+  ('Ventilation', Icons.air, Color(0xFF0891B2)),
+  ('Connection', Icons.cable, Color(0xFF64748B)),
+  ('Feeding', Icons.local_drink_outlined, Color(0xFFEA580C)),
+  ('Event', Icons.event_note, Color(0xFFDB2777)),
+  ('Follow Up', Icons.assignment_turned_in_outlined, Color(0xFF0D9488)),
+  ('ISBAR Shift', Icons.swap_horiz_rounded, Color(0xFF0284C7)),
   ('Calc & I/O', Icons.calculate_outlined, Color(0xFF4F46E5)),
-  ('Export & Print', Icons.description_outlined, Color(0xFF2867A8)),
+  ('Export & Print', Icons.description_outlined, Color(0xFF1D4ED8)),
+  ('To Do', Icons.checklist_rounded, Color(0xFF7C3AED)),
 ];
 
 class PatientDetailPage extends StatefulWidget {
@@ -50,6 +52,7 @@ class PatientDetailPage extends StatefulWidget {
 
 class _PatientDetailPageState extends State<PatientDetailPage> {
   late int tab;
+  bool _editTabsMode = false;
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
 
   Patient? get _patient =>
@@ -146,6 +149,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               ],
               const SizedBox(height: 10),
               _dialogField(p, 'name', 'Name'),
+              _dialogField(p, 'bed', 'Bed Number', hint: 'e.g. 10'),
               _dialogField(p, 'mrn', 'MRN'),
               _dialogField(p, 'consultant', 'Consultant'),
               _dialogField(p, 'sex', 'Sex'),
@@ -231,207 +235,442 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
     };
   }
 
+  Future<void> _renameTabDialog(int index) async {
+    final current = appState.tabLabel(index, _tabs[index].$1);
+    final ctrl = TextEditingController(text: current);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Rename section icon'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Icon name',
+            hintText: _tabs[index].$1,
+          ),
+          onSubmitted: (_) => Navigator.pop(d, true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              ctrl.clear();
+              Navigator.pop(d, true);
+            },
+            child: const Text('Reset'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await appState.renameTab(index, ctrl.text);
+    }
+    ctrl.dispose();
+  }
+
   void _showQuickJumpSheet(Patient p) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Jump to Section',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: MC.headingOf(ctx),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.25,
-                  ),
-                  itemCount: _tabs.length,
-                  itemBuilder: (_, i) {
-                    final keys = patientTabFieldKeys[i] ?? const [];
-                    final hasUnread =
-                        appState.hasUnreadInKeys(p.id, p.meta, keys);
-                    final isSelected = tab == i;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _selectTab(i);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? _tabs[i].$3.withValues(alpha: 0.16)
-                              : MC.surfaceOf(ctx),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected
-                                ? _tabs[i].$3
-                                : MC.borderOf(ctx),
-                            width: isSelected ? 1.8 : 1,
-                          ),
+      builder: (ctx) => ListenableBuilder(
+        listenable: appState,
+        builder: (ctx, _) {
+          final visible = [
+            for (var idx = 0; idx < _tabs.length; idx++)
+              if (!appState.isTabHidden(idx)) idx,
+          ];
+          final hidden = [
+            for (var idx = 0; idx < _tabs.length; idx++)
+              if (appState.isTabHidden(idx)) idx,
+          ];
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        'Jump to Section',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: MC.headingOf(ctx),
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Stack(
-                              clipBehavior: Clip.none,
+                      ),
+                    ),
+                    if (appState.canEditPatients &&
+                        (hidden.isNotEmpty ||
+                            appState.tabLabelOverrides.isNotEmpty))
+                      TextButton.icon(
+                        onPressed: () => appState.resetTabCustomization(),
+                        icon: const Icon(Icons.restore, size: 16),
+                        label: const Text('Restore all'),
+                      ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1.08,
+                      ),
+                      itemCount: visible.length,
+                      itemBuilder: (_, gridIdx) {
+                        final i = visible[gridIdx];
+                        final keys = patientTabFieldKeys[i] ?? const [];
+                        final hasUnread =
+                            appState.hasUnreadInKeys(p.id, p.meta, keys);
+                        final isSelected = tab == i;
+                        final label = appState.tabLabel(i, _tabs[i].$1);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _selectTab(i);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? _tabs[i].$3.withValues(alpha: 0.16)
+                                  : MC.surfaceOf(ctx),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isSelected
+                                    ? _tabs[i].$3
+                                    : MC.borderOf(ctx),
+                                width: isSelected ? 1.8 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                CircleAvatar(
-                                  radius: 17,
-                                  backgroundColor: _tabs[i].$3,
-                                  child: Icon(
-                                    _tabs[i].$2,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
-                                ),
-                                if (hasUnread)
-                                  Positioned(
-                                    right: -2,
-                                    top: -2,
-                                    child: Container(
-                                      width: 10,
-                                      height: 10,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF7B5CF0),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 1.5,
-                                        ),
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: _tabs[i].$3,
+                                      child: Icon(
+                                        _tabs[i].$2,
+                                        color: Colors.white,
+                                        size: 17,
                                       ),
                                     ),
+                                    if (hasUnread)
+                                      Positioned(
+                                        right: -2,
+                                        top: -2,
+                                        child: Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF7B5CF0),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                if (appState.canEditPatients)
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      InkWell(
+                                        onTap: () => _renameTabDialog(i),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(2),
+                                          child: Icon(
+                                            Icons.edit_outlined,
+                                            size: 14,
+                                            color: MC.mutedOf(ctx),
+                                          ),
+                                        ),
+                                      ),
+                                      if (i != 0)
+                                        InkWell(
+                                          onTap: () {
+                                            appState.setTabHidden(i, true);
+                                            if (tab == i) _selectTab(0);
+                                          },
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(2),
+                                            child: Icon(
+                                              Icons.delete_outline,
+                                              size: 14,
+                                              color: Colors.red,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 5),
-                            Text(
-                              _tabs[i].$1,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (hidden.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Hidden icons (tap to restore):',
+                      style: TextStyle(
+                          fontSize: 11.5, color: MC.mutedOf(ctx)),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final hIdx in hidden)
+                        ActionChip(
+                          avatar: const Icon(Icons.visibility, size: 15),
+                          label: Text(appState.tabLabel(hIdx, _tabs[hIdx].$1)),
+                          onPressed: () => appState.setTabHidden(hIdx, false),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                    ]),
+                  ],
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _iconBar(Patient p) => Card(
-        child: Row(children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: IconButton(
-              tooltip: 'Quick jump to all sections',
+  Widget _iconBar(Patient p) {
+    final visibleTabs = [
+      for (var i = 0; i < _tabs.length; i++)
+        if (!appState.isTabHidden(i)) i,
+    ];
+    final canCustomize = appState.canEditPatients;
+    return Card(
+      child: Row(children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'Quick jump / Manage icons',
               onPressed: () => _showQuickJumpSheet(p),
               icon: Icon(Icons.apps_rounded, color: MC.accentOf(context)),
             ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(children: [
-                for (var i = 0; i < _tabs.length; i++)
-                  Builder(builder: (_) {
-                    final keys = patientTabFieldKeys[i] ?? const [];
-                    final hasUnread =
-                        appState.hasUnreadInKeys(p.id, p.meta, keys);
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _selectTab(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        child: Column(children: [
-                          Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: _tabs[i].$3,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: tab == i
-                                      ? Border.all(
-                                          color: MC.headingOf(context),
-                                          width: 2.5,
-                                        )
-                                      : null,
-                                ),
-                                child: Icon(_tabs[i].$2, color: Colors.white),
-                              ),
-                              if (hasUnread)
-                                Positioned(
-                                  right: -2,
-                                  top: -2,
-                                  child: Container(
-                                    width: 11,
-                                    height: 11,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF7B5CF0),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 1.5,
-                                      ),
+            if (canCustomize)
+              IconButton(
+                tooltip: _editTabsMode ? 'Done editing icons' : 'Edit/remove icons',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _editTabsMode = !_editTabsMode),
+                icon: Icon(
+                  _editTabsMode ? Icons.check_circle : Icons.edit_outlined,
+                  size: 18,
+                  color: _editTabsMode ? const Color(0xFF1FA37A) : MC.mutedOf(context),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(children: [
+              for (final i in visibleTabs)
+                Builder(builder: (_) {
+                  final keys = patientTabFieldKeys[i] ?? const [];
+                  final hasUnread =
+                      appState.hasUnreadInKeys(p.id, p.meta, keys);
+                  final label = appState.tabLabel(i, _tabs[i].$1);
+                              final pendingTodos = i == 17
+                                  ? p
+                                      .records('todos')
+                                      .where((t) => t['done'] != true)
+                                      .length
+                                  : 0;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: _editTabsMode
+                                    ? () => _renameTabDialog(i)
+                                    : () => _selectTab(i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 6),
+                                  child: Column(children: [
+                                    Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Container(
+                                          width: 48,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                Color.lerp(_tabs[i].$3,
+                                                    Colors.white, 0.22)!,
+                                                _tabs[i].$3,
+                                              ],
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(15),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: _tabs[i]
+                                                    .$3
+                                                    .withValues(alpha: 0.30),
+                                                blurRadius: 7,
+                                                offset: const Offset(0, 3),
+                                              ),
+                                            ],
+                                            border: tab == i
+                                                ? Border.all(
+                                                    color:
+                                                        MC.headingOf(context),
+                                                    width: 2.5,
+                                                  )
+                                                : null,
+                                          ),
+                                          child: Icon(_tabs[i].$2,
+                                              color: Colors.white),
+                                        ),
+                                        if (pendingTodos > 0 && !_editTabsMode)
+                                          Positioned(
+                                            right: -5,
+                                            top: -5,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1.5),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFDC2626),
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                '$pendingTodos',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        else if (hasUnread && !_editTabsMode)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF7B5CF0),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 1.5,
                                     ),
                                   ),
                                 ),
-                            ],
+                              ),
+                            if (_editTabsMode)
+                              Positioned(
+                                left: -6,
+                                top: -6,
+                                child: InkWell(
+                                  onTap: () => _renameTabDialog(i),
+                                  child: const CircleAvatar(
+                                    radius: 10,
+                                    backgroundColor: MC.blue,
+                                    child: Icon(Icons.edit,
+                                        size: 11, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            if (_editTabsMode && i != 0)
+                              Positioned(
+                                right: -6,
+                                top: -6,
+                                child: InkWell(
+                                  onTap: () {
+                                    appState.setTabHidden(i, true);
+                                    if (tab == i) _selectTab(0);
+                                  },
+                                  child: const CircleAvatar(
+                                    radius: 10,
+                                    backgroundColor: Colors.red,
+                                    child: Icon(Icons.close,
+                                        size: 11, color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight:
+                                tab == i ? FontWeight.w700 : FontWeight.w500,
+                            color: tab == i
+                                ? MC.headingOf(context)
+                                : MC.mutedOf(context),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _tabs[i].$1,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight:
-                                  tab == i ? FontWeight.w700 : FontWeight.w500,
-                              color: tab == i
-                                  ? MC.headingOf(context)
-                                  : MC.mutedOf(context),
-                            ),
-                          ),
-                        ]),
-                      ),
-                    );
-                  }),
-              ]),
-            ),
+                        ),
+                      ]),
+                    ),
+                  );
+                }),
+              if (canCustomize && appState.hiddenTabIndices.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: ActionChip(
+                    avatar: const Icon(Icons.restore, size: 15),
+                    label: Text('Restore (${appState.hiddenTabIndices.length})'),
+                    onPressed: () => appState.resetTabCustomization(),
+                  ),
+                ),
+            ]),
           ),
-        ]),
-      );
+        ),
+      ]),
+    );
+  }
 
   Widget _info(String label, String value) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -486,6 +725,24 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('ISBAR summary copied to clipboard'),
+                      ),
+                    );
+                  }
+                },
+              ),
+              IconButton(
+                tooltip: 'Share on WhatsApp',
+                icon: const Icon(Icons.chat_rounded, color: Color(0xFF16A34A)),
+                onPressed: () {
+                  final opened = sharePatientOnWhatsApp(p);
+                  if (!opened) {
+                    Clipboard.setData(
+                      ClipboardData(text: buildPatientShareSummary(p)),
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content:
+                            Text('Endorsement summary copied to clipboard'),
                       ),
                     );
                   }
@@ -625,10 +882,34 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: MC.blue.withValues(alpha: 0.1),
-                          child: const Icon(Icons.child_care, color: MC.blue),
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: MC.softAccentOf(context),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Bed',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  color: MC.accentOf(context),
+                                ),
+                              ),
+                              Text(
+                                p.g('bed').trim().isEmpty ? '—' : p.g('bed').trim(),
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: MC.headingOf(context),
+                                  height: 1.05,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

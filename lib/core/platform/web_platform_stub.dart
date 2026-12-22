@@ -32,3 +32,6 @@ bool openHtmlForPrint(
 }) {
   return false;
 }
+
+/// Opens an external URL (e.g. WhatsApp share link); returns `false` on non-web.
+bool openExternalUrl(String url) => false;

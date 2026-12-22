@@ -70,6 +70,8 @@ class AppState extends ChangeNotifier {
     Department(id: defaultDeptId, name: defaultDeptName, order: 0),
   ];
   List<String> labNames = List<String>.from(defaultLabNames);
+  Map<int, String> tabLabelOverrides = {};
+  Set<int> hiddenTabIndices = {};
   List<PresenceUser> onlineUsers = [];
   List<FollowUpAlert> activeAlerts = [];
 
@@ -82,6 +84,7 @@ class AppState extends ChangeNotifier {
   StreamSubscription? _userSub;
   StreamSubscription? _deptSub;
   StreamSubscription? _labsSub;
+  StreamSubscription? _tabsSub;
   StreamSubscription? _presenceSub;
   Timer? _heartbeatTimer;
   Timer? _reminderTimer;
@@ -394,10 +397,133 @@ class AppState extends ChangeNotifier {
       }
     });
 
-    // 5. Follow Up reminder ticker
+    // 5. Custom tab icon labels / visibility
+    _tabsSub = db.collection('settings').doc('tabs').snapshots().listen((doc) {
+      final data = doc.data();
+      if (data != null) {
+        final nextLabels = <int, String>{};
+        if (data['labels'] is Map) {
+          for (final e in (data['labels'] as Map).entries) {
+            final idx = int.tryParse(e.key.toString());
+            final val = e.value?.toString().trim() ?? '';
+            if (idx != null && val.isNotEmpty) nextLabels[idx] = val;
+          }
+        }
+        final nextHidden = <int>{};
+        if (data['hidden'] is List) {
+          for (final item in (data['hidden'] as List)) {
+            final idx = int.tryParse(item.toString());
+            if (idx != null && idx != 0) nextHidden.add(idx);
+          }
+        }
+        tabLabelOverrides = nextLabels;
+        hiddenTabIndices = nextHidden;
+        _saveLocalTabPrefs();
+        notifyListeners();
+      }
+    }, onError: (_) {
+      _loadLocalTabPrefs();
+      notifyListeners();
+    });
+
+    // 6. Follow Up reminder ticker
     _reminderTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       _evaluateFollowUpReminders();
     });
+  }
+
+  String tabLabel(int index, String defaultLabel) =>
+      tabLabelOverrides[index] ?? defaultLabel;
+
+  bool isTabHidden(int index) => index != 0 && hiddenTabIndices.contains(index);
+
+  void _loadLocalTabPrefs() {
+    try {
+      final raw = _prefs?.getString('custom_tab_prefs');
+      if (raw == null) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final nextLabels = <int, String>{};
+        if (decoded['labels'] is Map) {
+          for (final e in (decoded['labels'] as Map).entries) {
+            final idx = int.tryParse(e.key.toString());
+            final val = e.value?.toString().trim() ?? '';
+            if (idx != null && val.isNotEmpty) nextLabels[idx] = val;
+          }
+        }
+        final nextHidden = <int>{};
+        if (decoded['hidden'] is List) {
+          for (final item in (decoded['hidden'] as List)) {
+            final idx = int.tryParse(item.toString());
+            if (idx != null && idx != 0) nextHidden.add(idx);
+          }
+        }
+        tabLabelOverrides = nextLabels;
+        hiddenTabIndices = nextHidden;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveLocalTabPrefs() async {
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString(
+        'custom_tab_prefs',
+        jsonEncode({
+          'labels': {
+            for (final e in tabLabelOverrides.entries) '${e.key}': e.value,
+          },
+          'hidden': hiddenTabIndices.toList()..sort(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistTabPrefs() async {
+    await _saveLocalTabPrefs();
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('settings').doc('tabs').set({
+        'labels': {
+          for (final e in tabLabelOverrides.entries) '${e.key}': e.value,
+        },
+        'hidden': hiddenTabIndices.toList()..sort(),
+        'updatedBy': currentUserName,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  Future<void> renameTab(int index, String newName) async {
+    if (!canEditPatients) return;
+    final clean = newName.trim();
+    final next = Map<int, String>.from(tabLabelOverrides);
+    if (clean.isEmpty) {
+      next.remove(index);
+    } else {
+      next[index] = clean;
+    }
+    tabLabelOverrides = next;
+    await _persistTabPrefs();
+  }
+
+  Future<void> setTabHidden(int index, bool hidden) async {
+    if (!canEditPatients || index == 0) return;
+    final next = Set<int>.from(hiddenTabIndices);
+    if (hidden) {
+      next.add(index);
+    } else {
+      next.remove(index);
+    }
+    hiddenTabIndices = next;
+    await _persistTabPrefs();
+  }
+
+  Future<void> resetTabCustomization() async {
+    if (!canEditPatients) return;
+    tabLabelOverrides = {};
+    hiddenTabIndices = {};
+    await _persistTabPrefs();
   }
 
   Future<String?> addLabName(String rawName) async {
@@ -462,6 +588,7 @@ class AppState extends ChangeNotifier {
     await _userSub?.cancel();
     await _deptSub?.cancel();
     await _labsSub?.cancel();
+    await _tabsSub?.cancel();
     await _presenceSub?.cancel();
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();

@@ -91,6 +91,7 @@ class AuditEntry {
 const Map<String, (String label, String section)> _fieldMetaLookup = {
   'name': ('Name', 'Demographics'),
   'mrn': ('MRN', 'Demographics'),
+  'bed': ('Bed Number', 'Demographics'),
   'consultant': ('Consultant', 'Demographics'),
   'status': ('Acuity Status', 'Demographics'),
   'deptId': ('Department', 'Demographics'),
@@ -129,6 +130,7 @@ const Map<String, (String label, String section)> _fieldMetaLookup = {
   'feed_notes': ('Feeding Notes', 'Feeding'),
   'events': ('Clinical Events', 'Event'),
   'follow_ups': ('Follow Up', 'Follow Up'),
+  'todos': ('To Do Tasks', 'To Do'),
   'io_records': ('Fluid Balance (I/O)', 'Calculators & I/O'),
   'last_handover': ('Shift Handover (ISBAR)', 'ISBAR Handover'),
 };

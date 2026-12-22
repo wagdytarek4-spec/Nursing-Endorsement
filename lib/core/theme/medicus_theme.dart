@@ -5,23 +5,25 @@ import '../../models/department.dart';
 import '../../state/app_state.dart';
 
 class MC {
-  static const navy = Color(0xFF123A6B);
-  static const blue = Color(0xFF1E6FD9);
-  static const sideTop = Color(0xFF14518F);
-  static const sideBottom = Color(0xFF2B9AE8);
-  static const bg = Color(0xFFF3F5F9);
-  static const border = Color(0xFFDDE3EC);
-  static const text = Color(0xFF1B2B45);
-  static const muted = Color(0xFF8A96A8);
+  static const navy = Color(0xFF4C1D95);
+  static const blue = Color(0xFF6D28D9);
+  static const violet = Color(0xFF7C3AED);
+  static const lavenderSoft = Color(0xFFEDE9FE);
+  static const sideTop = Color(0xFF4C1D95);
+  static const sideBottom = Color(0xFF7C3AED);
+  static const bg = Color(0xFFF1ECFC);
+  static const border = Color(0xFFE2D9F9);
+  static const text = Color(0xFF1E1B2E);
+  static const muted = Color(0xFF7E7896);
 
-  // Night-shift Dark Mode palette
-  static const darkBg = Color(0xFF0B1220);
-  static const darkSurface = Color(0xFF131E31);
-  static const darkInput = Color(0xFF18253A);
-  static const darkBorder = Color(0xFF26354D);
-  static const darkText = Color(0xFFE2E8F0);
-  static const darkMuted = Color(0xFF94A3B8);
-  static const darkAccent = Color(0xFF60A5FA);
+  // Night-shift Dark Mode palette (deep plum-slate)
+  static const darkBg = Color(0xFF110F1D);
+  static const darkSurface = Color(0xFF1B172C);
+  static const darkInput = Color(0xFF231E38);
+  static const darkBorder = Color(0xFF342C52);
+  static const darkText = Color(0xFFECE9FA);
+  static const darkMuted = Color(0xFFA29BBF);
+  static const darkAccent = Color(0xFFA78BFA);
 
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
@@ -43,6 +45,9 @@ class MC {
 
   static Color accentOf(BuildContext context) =>
       isDark(context) ? darkAccent : blue;
+
+  static Color softAccentOf(BuildContext context) =>
+      isDark(context) ? const Color(0xFF2C234A) : lavenderSoft;
 }
 
 ThemeData medicusTheme() => ThemeData(
@@ -50,6 +55,7 @@ ThemeData medicusTheme() => ThemeData(
       brightness: Brightness.light,
       colorScheme: ColorScheme.fromSeed(
         seedColor: MC.blue,
+        primary: MC.blue,
         brightness: Brightness.light,
       ),
       scaffoldBackgroundColor: MC.bg,
@@ -63,8 +69,17 @@ ThemeData medicusTheme() => ThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: MC.border),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: MC.violet,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -72,11 +87,11 @@ ThemeData medicusTheme() => ThemeData(
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: MC.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: MC.border),
         ),
       ),
@@ -91,6 +106,7 @@ ThemeData medicusDarkTheme() => ThemeData(
       brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(
         seedColor: MC.darkAccent,
+        primary: MC.darkAccent,
         brightness: Brightness.dark,
         surface: MC.darkSurface,
       ),
@@ -105,8 +121,15 @@ ThemeData medicusDarkTheme() => ThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: MC.darkBorder),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -114,11 +137,11 @@ ThemeData medicusDarkTheme() => ThemeData(
         filled: true,
         fillColor: MC.darkInput,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: MC.darkBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: MC.darkBorder),
         ),
       ),

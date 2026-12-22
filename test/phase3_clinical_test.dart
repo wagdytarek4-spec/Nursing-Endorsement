@@ -155,5 +155,45 @@ void main() {
       expect(html, contains('class="crit"'));
       expect(html, contains('Night Shift by Nurse Mona'));
     });
+
+    test('omits empty fields, strips years, simplifies meds, and pairs labs with Hb date only', () {
+      final p = Patient('p2', {
+        'name': 'Baby Compact',
+        'birth_date': '2026-12-05',
+        'admission_date': '06/12/2026',
+        'med_records': jsonEncode([
+          {
+            'category': 'Medication IV',
+            'name': 'Ampicillin',
+            'start': '2026-12-10',
+            'stop': '',
+            'notes': 'q12h',
+          },
+        ]),
+        'labs': [
+          'Hb|12.4|2026-12-14 08:30',
+          'PLT|210|2026-12-14 08:30',
+          'CRP|4|2026-12-14 08:30',
+        ].join('\n'),
+        'feed_milk': '',
+      });
+      final html = buildEndorsementPrintHtml(
+        patients: [p],
+        departmentName: 'NICU',
+        showNicuSticker: true,
+      );
+      expect(html, contains('Birth: 05/12'));
+      expect(html, contains('Admission: 06/12'));
+      expect(html, isNot(contains('2026')));
+      expect(html, contains('Ampicillin (10/12)'));
+      expect(html, isNot(contains('Medication IV')));
+      expect(html, isNot(contains('Ongoing')));
+      expect(html, isNot(contains('Milk:')));
+      expect(html, contains('Hb: 12.4 (14/12)'));
+      expect(html, contains('<tr><td>Hb: 12.4 (14/12)</td><td>PLT: 210</td></tr>'));
+      expect(html, contains('<tr><td>CRP: 4</td><td></td></tr>'));
+      expect(html, isNot(contains('PLT: 210 (14/12)')));
+      expect(html, contains('class="labs-grid"'));
+    });
   });
 }

@@ -131,3 +131,12 @@ bool openHtmlForPrint(
     return false;
   }
 }
+
+bool openExternalUrl(String url) {
+  try {
+    web.window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}

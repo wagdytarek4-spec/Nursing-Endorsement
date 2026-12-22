@@ -8,9 +8,11 @@ import '../../../models/shift_handover.dart';
 import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import 'patient_detail_page.dart';
+import 'todo_board_page.dart';
 import 'widgets/patient_common.dart';
+import 'widgets/patient_share.dart';
 
-enum _PatientSort { consultant, acuity, updated }
+enum _PatientSort { consultant, acuity, updated, bed }
 
 class PatientListPage extends StatefulWidget {
   const PatientListPage({super.key});
@@ -22,7 +24,8 @@ class PatientListPage extends StatefulWidget {
 class _PatientListPageState extends State<PatientListPage> {
   String q = '';
   bool arch = false;
-  String? _statusFilter; // null = All, or 'Critical'/'Watch'/'Stable'
+  bool _compactGrid = false;
+  String? _statusFilter;
   bool _alertsOnly = false;
   _PatientSort _sort = _PatientSort.consultant;
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
@@ -33,8 +36,16 @@ class _PatientListPageState extends State<PatientListPage> {
     if (!patientStore.loaded) patientStore.load();
   }
 
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
   Future<void> _newCase() async {
     final name = TextEditingController();
+    final bed = TextEditingController();
     final mrn = TextEditingController();
     final doc = TextEditingController();
     final ga = TextEditingController();
@@ -52,13 +63,28 @@ class _PatientListPageState extends State<PatientListPage> {
           width: 400,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: name,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: isNicu ? 'Baby name *' : 'Patient name *',
+              Row(children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: name,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: isNicu ? 'Baby name *' : 'Patient name *',
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: bed,
+                    decoration: const InputDecoration(
+                      labelText: 'Bed',
+                      hintText: 'e.g. 10',
+                    ),
+                  ),
+                ),
+              ]),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
@@ -127,13 +153,16 @@ class _PatientListPageState extends State<PatientListPage> {
         ],
       ),
     );
+
     final nameVal = name.text.trim();
+    final bedVal = bed.text.trim();
     final mrnVal = mrn.text.trim();
     final docVal = doc.text.trim();
     final gaVal = ga.text.trim();
     final weightVal = weight.text.trim();
     final birthVal = birthDate.text.trim();
     name.dispose();
+    bed.dispose();
     mrn.dispose();
     doc.dispose();
     ga.dispose();
@@ -143,6 +172,7 @@ class _PatientListPageState extends State<PatientListPage> {
     if (ok == true && nameVal.isNotEmpty) {
       await patientStore.add({
         'name': nameVal,
+        if (bedVal.isNotEmpty) 'bed': bedVal,
         'mrn': mrnVal,
         'consultant': docVal,
         'status': status,
@@ -163,14 +193,14 @@ class _PatientListPageState extends State<PatientListPage> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: color.withValues(alpha: selected ? 0.22 : 0.10),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: color.withValues(alpha: selected ? 0.85 : 0.30),
+            color: color.withValues(alpha: selected ? 0.9 : 0.28),
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -179,20 +209,114 @@ class _PatientListPageState extends State<PatientListPage> {
             '$count',
             style: TextStyle(
               color: color,
-              fontSize: 16,
+              fontSize: 13.5,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
           ),
         ]),
+      ),
+    );
+  }
+
+  Widget _todoBanner({
+    required String deptId,
+    required String deptName,
+    required int pendingTodos,
+    required int babiesWithTodos,
+    required String unitWord,
+  }) {
+    final muted = MC.mutedOf(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ToDoBoardPage(deptId: deptId, deptName: deptName),
+        ),
+      ),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF9368F7), Color(0xFF6D28D9)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(13),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF6D28D9).withValues(alpha: 0.28),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.checklist_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'To Do',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: MC.textOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    pendingTodos > 0
+                        ? '$pendingTodos pending · $babiesWithTodos $unitWord'
+                        : 'All caught up · tap to view',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+              decoration: BoxDecoration(
+                color: pendingTodos > 0
+                    ? MC.violet
+                    : const Color(0xFF16A34A).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                '$pendingTodos',
+                style: TextStyle(
+                  color: pendingTodos > 0
+                      ? Colors.white
+                      : const Color(0xFF16A34A),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, color: muted),
+          ]),
+        ),
       ),
     );
   }
@@ -223,13 +347,22 @@ class _PatientListPageState extends State<PatientListPage> {
             .where((p) => patientClinicalAlerts(p).isNotEmpty)
             .length;
 
+        var pendingTodosTotal = 0;
+        var babiesWithTodos = 0;
+        for (final p in activePatients) {
+          final cnt = p.records('todos').where((t) => t['done'] != true).length;
+          if (cnt > 0) {
+            pendingTodosTotal += cnt;
+            babiesWithTodos++;
+          }
+        }
+
         final list = deptPatients
             .where((p) => p.isArchived == arch)
             .where((p) => _statusFilter == null || p.status == _statusFilter)
-            .where(
-                (p) => !_alertsOnly || patientClinicalAlerts(p).isNotEmpty)
+            .where((p) => !_alertsOnly || patientClinicalAlerts(p).isNotEmpty)
             .where((p) =>
-                '${p.g('name')} ${p.g('mrn')} ${p.g('consultant')} ${p.g('dx')}'
+                '${p.g('name')} ${p.g('bed')} ${p.g('mrn')} ${p.g('consultant')} ${p.g('dx')}'
                     .toLowerCase()
                     .contains(q))
             .toList();
@@ -249,6 +382,13 @@ class _PatientListPageState extends State<PatientListPage> {
             final tb = int.tryParse(b.g('updated')) ?? 0;
             return tb.compareTo(ta);
           });
+        } else if (_sort == _PatientSort.bed) {
+          list.sort((a, b) {
+            final ba = int.tryParse(a.g('bed').trim()) ?? 9999;
+            final bb = int.tryParse(b.g('bed').trim()) ?? 9999;
+            if (ba != bb) return ba.compareTo(bb);
+            return a.g('bed').compareTo(b.g('bed'));
+          });
         }
 
         final groups = <String, List<Patient>>{};
@@ -262,7 +402,9 @@ class _PatientListPageState extends State<PatientListPage> {
 
         final unitWord = isNicu ? 'babies' : 'patients';
         final headingColor = MC.headingOf(context);
+        final accent = MC.accentOf(context);
         final mutedColor = MC.mutedOf(context);
+        final isDark = MC.isDark(context);
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -275,7 +417,7 @@ class _PatientListPageState extends State<PatientListPage> {
                 decoration: BoxDecoration(
                   color: MC.surfaceOf(context),
                   border: Border.all(color: MC.borderOf(context)),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(children: [
                   Icon(Icons.visibility_outlined,
@@ -294,39 +436,70 @@ class _PatientListPageState extends State<PatientListPage> {
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD64545).withValues(alpha: 0.12),
+                  color: const Color(0xFFDC2626).withValues(alpha: 0.12),
                   border: Border.all(
-                      color: const Color(0xFFD64545).withValues(alpha: 0.45)),
-                  borderRadius: BorderRadius.circular(10),
+                      color: const Color(0xFFDC2626).withValues(alpha: 0.45)),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(children: [
-                  const Icon(Icons.cloud_off, color: Color(0xFFD64545)),
+                  const Icon(Icons.cloud_off, color: Color(0xFFDC2626)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       patientStore.lastError!,
-                      style: const TextStyle(color: Color(0xFFD64545)),
+                      style: const TextStyle(color: Color(0xFFDC2626)),
                     ),
                   ),
                 ]),
               ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+
+            // ---- Greeting Header (matching screenshot) ----
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '$activeN $unitWord in $deptName',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: headingColor,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_greeting()}, ${appState.currentUserName}',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      RichText(
+                        text: TextSpan(
+                          style: TextStyle(
+                            fontSize: 22,
+                            color: MC.textOf(context),
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '$activeN $unitWord ',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            TextSpan(
+                              text: 'in $deptName',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: mutedColor,
+                                fontSize: 19,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Wrap(spacing: 8, runSpacing: 6, children: [
-                  if (activeN > 0)
-                    OutlinedButton.icon(
+                if (activeN > 0)
+                  Tooltip(
+                    message: 'Copy Shift SBAR',
+                    child: IconButton.filledTonal(
                       onPressed: () async {
                         final brief = buildDepartmentShiftBrief(
                           patients: activePatients,
@@ -344,27 +517,222 @@ class _PatientListPageState extends State<PatientListPage> {
                           );
                         }
                       },
-                      icon: const Icon(Icons.copy_all_outlined, size: 17),
-                      label: const Text('Copy Shift SBAR'),
+                      icon: const Icon(Icons.copy_all_outlined, size: 19),
                     ),
-                  if (appState.canEditPatients && !noDeptAssigned)
-                    FilledButton.icon(
-                      onPressed: _newCase,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('New case'),
-                    ),
-                ]),
+                  ),
               ],
             ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF251E3F)
+                    : const Color(0xFFE7E0FB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: MC.accentOf(context).withValues(alpha: 0.16),
+                ),
+              ),
+              child: Text(
+                'Have a smooth shift, ${appState.currentUserName}. Stay hydrated and double-check critical alerts.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: isDark
+                      ? const Color(0xFFD6CEFA)
+                      : const Color(0xFF4C1D95),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+
+            // ---- Aggregated To Do Banner Card ----
+            const SizedBox(height: 12),
+            _todoBanner(
+              deptId: deptId,
+              deptName: deptName,
+              pendingTodos: pendingTodosTotal,
+              babiesWithTodos: babiesWithTodos,
+              unitWord: unitWord,
+            ),
+
+            // ---- Search + New case pill row ----
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+                  decoration: InputDecoration(
+                    hintText: 'Search name, bed, MRN',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(26),
+                      borderSide: BorderSide(color: MC.borderOf(context)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(26),
+                      borderSide: BorderSide(color: MC.borderOf(context)),
+                    ),
+                  ),
+                ),
+              ),
+              if (appState.canEditPatients && !noDeptAssigned) ...[
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  onPressed: _newCase,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: MC.violet,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text(
+                    'New case',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ]),
+
+            // ---- Active/Archived pill + View Toggle + Sort Dropdown ----
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: MC.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: MC.borderOf(context)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    _PillTab(
+                      label: 'Active $activeN',
+                      selected: !arch,
+                      onTap: () => setState(() => arch = false),
+                    ),
+                    _PillTab(
+                      label: 'Archived $archN',
+                      selected: arch,
+                      onTap: () => setState(() {
+                        arch = true;
+                        _statusFilter = null;
+                        _alertsOnly = false;
+                      }),
+                    ),
+                  ]),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: MC.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: MC.borderOf(context)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => setState(() => _compactGrid = false),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: !_compactGrid
+                              ? MC.violet
+                              : Colors.transparent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.view_agenda_outlined,
+                          size: 16,
+                          color: !_compactGrid ? Colors.white : mutedColor,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => setState(() => _compactGrid = true),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color:
+                              _compactGrid ? MC.violet : Colors.transparent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.grid_view_rounded,
+                          size: 16,
+                          color: _compactGrid ? Colors.white : mutedColor,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: MC.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: MC.borderOf(context)),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<_PatientSort>(
+                      value: _sort,
+                      isDense: true,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: MC.textOf(context),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: _PatientSort.consultant,
+                          child: Text('Consultant'),
+                        ),
+                        DropdownMenuItem(
+                          value: _PatientSort.bed,
+                          child: Text('Bed'),
+                        ),
+                        DropdownMenuItem(
+                          value: _PatientSort.acuity,
+                          child: Text('Acuity'),
+                        ),
+                        DropdownMenuItem(
+                          value: _PatientSort.updated,
+                          child: Text('Recent'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _sort = v);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // ---- Color-coded KPI pills ----
             if (!arch && activeN > 0) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
                   _kpiPill(
                     label: 'Critical',
                     count: criticalN,
-                    color: const Color(0xFFD64545),
+                    color: const Color(0xFFDC2626),
                     selected: _statusFilter == 'Critical',
                     onTap: () => setState(() => _statusFilter =
                         _statusFilter == 'Critical' ? null : 'Critical'),
@@ -373,7 +741,7 @@ class _PatientListPageState extends State<PatientListPage> {
                   _kpiPill(
                     label: 'Watch',
                     count: watchN,
-                    color: const Color(0xFFE8A317),
+                    color: const Color(0xFFD97706),
                     selected: _statusFilter == 'Watch',
                     onTap: () => setState(() => _statusFilter =
                         _statusFilter == 'Watch' ? null : 'Watch'),
@@ -382,7 +750,7 @@ class _PatientListPageState extends State<PatientListPage> {
                   _kpiPill(
                     label: 'Stable',
                     count: stableN,
-                    color: const Color(0xFF1FA37A),
+                    color: const Color(0xFF16A34A),
                     selected: _statusFilter == 'Stable',
                     onTap: () => setState(() => _statusFilter =
                         _statusFilter == 'Stable' ? null : 'Stable'),
@@ -391,74 +759,25 @@ class _PatientListPageState extends State<PatientListPage> {
                   _kpiPill(
                     label: 'Lab/Gas Alerts',
                     count: alertCasesN,
-                    color: const Color(0xFF7B5CF0),
+                    color: const Color(0xFFE11D48),
                     selected: _alertsOnly,
                     onTap: () => setState(() => _alertsOnly = !_alertsOnly),
                   ),
-                ]),
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
-              decoration: const InputDecoration(
-                hintText: 'Search name, MRN, consultant, diagnosis',
-                prefixIcon: Icon(Icons.search, size: 20),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Wrap(spacing: 8, runSpacing: 6, children: [
-                  ChoiceChip(
-                    label: Text('Active $activeN'),
-                    selected: !arch,
-                    onSelected: (_) => setState(() => arch = false),
-                  ),
-                  ChoiceChip(
-                    label: Text('Archived $archN'),
-                    selected: arch,
-                    onSelected: (_) => setState(() {
-                      arch = true;
-                      _statusFilter = null;
-                      _alertsOnly = false;
-                    }),
-                  ),
-                  if (_statusFilter != null || _alertsOnly)
+                  if (_statusFilter != null || _alertsOnly) ...[
+                    const SizedBox(width: 8),
                     ActionChip(
                       avatar: const Icon(Icons.clear, size: 15),
-                      label: const Text('Clear filters'),
+                      label: const Text('Clear'),
                       onPressed: () => setState(() {
                         _statusFilter = null;
                         _alertsOnly = false;
                       }),
                     ),
-                ]),
-                SegmentedButton<_PatientSort>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: _PatientSort.consultant,
-                      label: Text('Consultant'),
-                    ),
-                    ButtonSegment(
-                      value: _PatientSort.acuity,
-                      label: Text('Acuity'),
-                    ),
-                    ButtonSegment(
-                      value: _PatientSort.updated,
-                      label: Text('Recent'),
-                    ),
                   ],
-                  selected: {_sort},
-                  onSelectionChanged: (s) => setState(() => _sort = s.first),
-                ),
-              ],
-            ),
+                ]),
+              ),
+            ],
+
             if (noDeptAssigned)
               Padding(
                 padding: const EdgeInsets.only(top: 60),
@@ -492,24 +811,75 @@ class _PatientListPageState extends State<PatientListPage> {
             else if (_sort == _PatientSort.consultant) ...[
               for (final e in groups.entries) ...[
                 Padding(
-                  padding: const EdgeInsets.only(top: 20, bottom: 8),
+                  padding: const EdgeInsets.only(top: 18, bottom: 8),
                   child: Text(
                     e.key,
                     style: TextStyle(
-                      color: headingColor,
+                      color: accent,
                       fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
                     ),
                   ),
                 ),
-                responsiveWrap([for (final p in e.value) _PatientCard(p)]),
+                _compactGrid
+                    ? responsiveWrap(
+                        [for (final p in e.value) _PatientCard(p)],
+                        maxCols: 3,
+                      )
+                    : responsiveWrap(
+                        [for (final p in e.value) _PatientCard(p)],
+                        maxCols: 2,
+                      ),
               ],
             ] else ...[
               const SizedBox(height: 16),
-              responsiveWrap([for (final p in list) _PatientCard(p)]),
+              _compactGrid
+                  ? responsiveWrap(
+                      [for (final p in list) _PatientCard(p)],
+                      maxCols: 3,
+                    )
+                  : responsiveWrap(
+                      [for (final p in list) _PatientCard(p)],
+                      maxCols: 2,
+                    ),
             ],
           ],
         );
       },
+    );
+  }
+}
+
+class _PillTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _PillTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? MC.violet : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : MC.mutedOf(context),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -523,15 +893,20 @@ class _PatientCard extends StatelessWidget {
     final st = p.status;
     final c = statusColor(st);
     final accent = MC.accentOf(context);
+    final softAccent = MC.softAccentOf(context);
     final muted = MC.mutedOf(context);
+    final border = MC.borderOf(context);
+    final bed = p.g('bed').trim();
     final ageSummary = computeNeonatalAge(p);
-    final line = [
+    final details = [
       if (p.g('age').isNotEmpty) 'Age ${p.g('age')}',
       if (ageSummary != null) 'PMA ${ageSummary.pmaFormatted}',
       if (p.g('weight').isNotEmpty) 'Wt ${p.g('weight')}',
     ].join(' · ');
     final alerts = patientClinicalAlerts(p);
     final criticalAlerts = alerts.where((a) => a.severity.isCritical).toList();
+    final pendingTodos =
+        p.records('todos').where((t) => t['done'] != true).length;
     final upd = timeAgo(p.g('updated'));
     final viewers = appState.usersOnPatient(p.id, excludeSelf: true);
     final unreadCount = appState.unreadCountForPatient(p);
@@ -544,125 +919,282 @@ class _PatientCard extends StatelessWidget {
       }
     }
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PatientDetailPage(
-            patientId: p.id,
-            initialPatient: p,
-          ),
-        ),
-      ).then((_) => patientStore.touch()),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: IntrinsicHeight(
-          child: Row(children: [
-            Container(width: 4, color: c),
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 5, color: c),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: accent.withValues(alpha: 0.12),
-                        child: Icon(Icons.child_care, color: accent),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PatientDetailPage(
+                      patientId: p.id,
+                      initialPatient: p,
+                    ),
+                  ),
+                ).then((_) => patientStore.touch()),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Circular Bed badge (matching screenshot)
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: softAccent,
+                          shape: BoxShape.circle,
+                        ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              p.g('name'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
+                              'Bed',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: accent,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                             Text(
-                              'MRN ${p.g('mrn')}',
-                              style: TextStyle(color: muted, fontSize: 12),
+                              bed.isEmpty ? '—' : bed,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: MC.headingOf(context),
+                                fontWeight: FontWeight.w800,
+                                height: 1.05,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      StatusChip(st, c),
-                    ]),
-                    if (p.g('consultant').isNotEmpty ||
-                        viewers.isNotEmpty ||
-                        unreadCount > 0 ||
-                        criticalAlerts.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 6, runSpacing: 4, children: [
-                        if (p.g('consultant').isNotEmpty)
-                          StatusChip(p.g('consultant'), accent),
-                        if (criticalAlerts.isNotEmpty)
-                          StatusChip(
-                            criticalAlerts.length == 1
-                                ? criticalAlerts.first.displayText
-                                : '${criticalAlerts.length} critical labs',
-                            const Color(0xFFD64545),
-                            icon: Icons.priority_high_rounded,
-                          ),
-                        if (unreadCount > 0)
-                          StatusChip(
-                            '$unreadCount new',
-                            const Color(0xFF7B5CF0),
-                            icon: Icons.fiber_manual_record,
-                          ),
-                        if (viewers.isNotEmpty)
-                          StatusChip(
-                            '${viewers.length} viewing',
-                            const Color(0xFF1FA37A),
-                            icon: Icons.visibility_outlined,
-                          ),
-                      ]),
-                    ],
-                    if (line.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(line, style: const TextStyle(fontSize: 12.5)),
-                    ],
-                    if (p.g('dx').isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        p.g('dx'),
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: Text(
+                                  p.g('name'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              if (unreadCount > 0)
+                                Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: const BoxDecoration(
+                                    color: MC.violet,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                            ]),
+                            const SizedBox(height: 5),
+                            Wrap(spacing: 6, runSpacing: 4, children: [
+                              if (p.g('mrn').trim().isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: muted.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'MRN ${p.g('mrn')}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: MC.textOf(context),
+                                    ),
+                                  ),
+                                ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: c.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.circle, size: 7, color: c),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      st,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (pendingTodos > 0)
+                                StatusChip(
+                                  '$pendingTodos To Do',
+                                  MC.violet,
+                                  icon: Icons.checklist_rounded,
+                                ),
+                              if (criticalAlerts.isNotEmpty)
+                                StatusChip(
+                                  '${criticalAlerts.length} Crit',
+                                  const Color(0xFFDC2626),
+                                  icon: Icons.priority_high_rounded,
+                                ),
+                              if (viewers.isNotEmpty)
+                                StatusChip(
+                                  '${viewers.length} viewing',
+                                  const Color(0xFF0EA5E9),
+                                  icon: Icons.visibility_outlined,
+                                ),
+                            ]),
+                            if (p.g('consultant').trim().isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: softAccent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.medical_services_outlined,
+                                        size: 12, color: accent),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        p.g('consultant'),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (details.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                details,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: MC.textOf(context),
+                                ),
+                              ),
+                            ],
+                            if (p.g('dx').trim().isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                p.g('dx'),
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            if (upd.isNotEmpty || lastEditor.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (upd.isNotEmpty) 'Updated $upd',
+                                  if (lastEditor.isNotEmpty) lastEditor,
+                                ].join(' · '),
+                                style: TextStyle(color: muted, fontSize: 10.5),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
-                    if (p.g('last_handover').isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Handover: ${p.g('last_handover')}',
-                        style: const TextStyle(
-                          color: Color(0xFF14B8A6),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                    if (upd.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        lastEditor.isNotEmpty
-                            ? 'Updated $upd by $lastEditor'
-                            : 'Updated $upd',
-                        style: TextStyle(color: muted, fontSize: 11),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ]),
+
+            // ---- Right vertical Share column (WhatsApp + Copy Link) ----
+            Container(
+              width: 48,
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: border)),
+              ),
+              child: Column(children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      final opened = sharePatientOnWhatsApp(p);
+                      if (!opened) {
+                        Clipboard.setData(
+                            ClipboardData(text: buildPatientShareSummary(p)));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content:
+                                Text('Summary copied (WhatsApp link blocked).'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Center(
+                      child: Tooltip(
+                        message: 'Share on WhatsApp',
+                        child: Icon(
+                          Icons.chat_rounded,
+                          color: Color(0xFF16A34A),
+                          size: 21,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: border),
+                Expanded(
+                  child: InkWell(
+                    onTap: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: buildPatientShareSummary(p)));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Copied endorsement summary for ${p.g('name')}',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    child: Center(
+                      child: Tooltip(
+                        message: 'Copy shareable summary',
+                        child: Icon(
+                          Icons.link_rounded,
+                          color: accent,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ],
         ),
       ),
     );

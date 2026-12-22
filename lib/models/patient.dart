@@ -62,6 +62,7 @@ const Map<int, List<String>> patientTabFieldKeys = {
   13: ['follow_ups'],
   14: ['last_handover'],
   15: ['io_records'],
+  17: ['todos'],
 };
 
 class Patient {

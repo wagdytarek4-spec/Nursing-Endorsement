@@ -1,0 +1,1953 @@
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import '../../../core/theme/medicus_theme.dart';
+import '../../../models/patient.dart';
+import '../../../state/app_state.dart';
+import '../../../state/patient_store.dart';
+import 'patient_common.dart';
+
+String _formatFuStamp(DateTime dt) =>
+    '${dt.day.toString().padLeft(2, "0")}/${dt.month.toString().padLeft(2, "0")}/${dt.year} ${dt.hour.toString().padLeft(2, "0")}:${dt.minute.toString().padLeft(2, "0")}';
+
+DateTime? _tryMedDate(String value) {
+  final raw = value.trim();
+  if (raw.isEmpty) return null;
+  return DateTime.tryParse(raw) ?? DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+}
+
+String _medDurationText(Map<String, dynamic> item) {
+  final start = _tryMedDate((item['start'] ?? '').toString());
+  if (start == null) return 'Duration not set';
+  final stop = _tryMedDate((item['stop'] ?? '').toString());
+  final end = stop ?? DateTime.now();
+  final days = DateTime(end.year, end.month, end.day)
+          .difference(DateTime(start.year, start.month, start.day))
+          .inDays +
+      1;
+  return '${days < 1 ? 1 : days} day(s)${stop == null ? ' · ongoing' : ' · completed'}';
+}
+
+bool _isLongMed(Map<String, dynamic> item) {
+  final stop = (item['stop'] ?? '').toString().trim();
+  if (stop.isNotEmpty) return false;
+  final start = _tryMedDate((item['start'] ?? '').toString());
+  if (start == null) return false;
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day)
+          .difference(DateTime(start.year, start.month, start.day))
+          .inDays +
+      1;
+  return days >= 7;
+}
+
+Widget _inlinePanel(BuildContext context, {required String title, required Widget child}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(top: 10, bottom: 10),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: isDark ? const Color(0xFF162238) : const Color(0xFFF4F8FC),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(
+        color: MC.accentOf(context).withValues(alpha: 0.35),
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+            color: MC.headingOf(context),
+          ),
+        ),
+        const SizedBox(height: 10),
+        child,
+      ],
+    ),
+  );
+}
+
+Widget _rowActions({
+  required VoidCallback onEdit,
+  required VoidCallback onDelete,
+  Widget? extra,
+}) =>
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?extra,
+        IconButton(
+          tooltip: 'Edit',
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          onPressed: onEdit,
+        ),
+        IconButton(
+          tooltip: 'Delete',
+          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+          onPressed: onDelete,
+        ),
+      ],
+    );
+
+void _saveRecs(Patient p, String key, List<Map<String, dynamic>> values) {
+  patientStore.updateField(p, key, jsonEncode(values), immediate: true);
+}
+
+// ================= Medications =================
+class InlineMedicationSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineMedicationSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineMedicationSection> createState() =>
+      _InlineMedicationSectionState();
+}
+
+class _InlineMedicationSectionState extends State<InlineMedicationSection> {
+  static const _commonMeds = [
+    'Ampicillin',
+    'Gentamicin',
+    'Cefotaxime',
+    'Vancomycin',
+    'Meropenem',
+    'Caffeine',
+    'Dopamine',
+    'Dobutamine',
+    'Furosemide',
+  ];
+  static const _categories = [
+    'Medication IV',
+    'Medication Oral',
+    'Nebulizer',
+    'Infusion',
+  ];
+
+  bool _formOpen = false;
+  int? _editIndex;
+  String _category = 'Medication IV';
+  final _name = TextEditingController();
+  final _start = TextEditingController();
+  final _stop = TextEditingController();
+  final _notes = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _start.dispose();
+    _stop.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('med_records');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    final prevCat = (existing?['category'] ?? '').toString();
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _category = _categories.contains(prevCat) ? prevCat : 'Medication IV';
+      _name.text = (existing?['name'] ?? '').toString();
+      _start.text =
+          (existing?['start'] ?? formatIsoDate(DateTime.now())).toString();
+      _stop.text = (existing?['stop'] ?? '').toString();
+      _notes.text = (existing?['notes'] ?? '').toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final nameVal = _name.text.trim();
+    if (nameVal.isEmpty) return;
+    final items = p.records('med_records');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'category': _category,
+      'name': nameVal,
+      'start': _start.text.trim(),
+      'stop': _stop.text.trim(),
+      'notes': _notes.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'med_records', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('med_records');
+    return SectionCard(
+      title: 'Medication Records',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = items.length - 1; i >= 0; i--)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${items[i]['name'] ?? ''}'),
+                      if (_isLongMed(items[i]))
+                        const StatusChip(
+                          '≥7d · Review duration',
+                          Color(0xFFE8A317),
+                          icon: Icons.schedule,
+                        ),
+                    ],
+                  ),
+                  subtitle: Text(
+                    '${items[i]['category'] ?? ''} · Start: ${items[i]['start'] ?? '-'} · Stop: ${(items[i]['stop'] ?? '').toString().isEmpty ? 'Ongoing' : items[i]['stop']}\n${_medDurationText(items[i])}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\n${items[i]['notes']}'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          extra: (items[i]['stop'] ?? '').toString().isEmpty
+                              ? IconButton(
+                                  tooltip: 'Mark completed',
+                                  icon: const Icon(
+                                    Icons.check_circle_outline,
+                                    size: 18,
+                                    color: Color(0xFF1FA37A),
+                                  ),
+                                  onPressed: () {
+                                    final next = p.records('med_records');
+                                    if (i >= next.length) return;
+                                    next[i]['stop'] = DateTime.now()
+                                        .toString()
+                                        .substring(0, 10);
+                                    _saveRecs(p, 'med_records', next);
+                                  },
+                                )
+                              : null,
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('med_records');
+                            if (i >= next.length) return;
+                            next.removeAt(i);
+                            _saveRecs(p, 'med_records', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null
+                          ? 'Add medication'
+                          : 'Edit medication',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_editIndex == null) ...[
+                            Wrap(spacing: 6, runSpacing: 4, children: [
+                              for (final m in _commonMeds)
+                                ActionChip(
+                                  label: Text(m,
+                                      style: const TextStyle(fontSize: 11.5)),
+                                  onPressed: () =>
+                                      setState(() => _name.text = m),
+                                ),
+                            ]),
+                            const SizedBox(height: 10),
+                          ],
+                          DropdownButtonFormField<String>(
+                            initialValue: _category,
+                            decoration:
+                                const InputDecoration(labelText: 'Category'),
+                            items: _categories
+                                .map((x) => DropdownMenuItem(
+                                    value: x, child: Text(x)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _category = v);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _name,
+                            decoration: const InputDecoration(
+                                labelText: 'Medication name'),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            Expanded(
+                              child: DatePickerTextField(
+                                controller: _start,
+                                label: 'Start date (YYYY-MM-DD)',
+                                isoDateOnly: true,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DatePickerTextField(
+                                controller: _stop,
+                                label: 'Stop date (optional)',
+                                isoDateOnly: true,
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _notes,
+                            decoration: const InputDecoration(
+                                labelText: 'Dose / notes'),
+                            minLines: 2,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add medication'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Connections =================
+class InlineConnectionSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineConnectionSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineConnectionSection> createState() =>
+      _InlineConnectionSectionState();
+}
+
+class _InlineConnectionSectionState extends State<InlineConnectionSection> {
+  static const _commonConnections = [
+    'UVC',
+    'UAC',
+    'PICC',
+    'ETT',
+    'NGT / Ryle',
+    'Peripheral IV',
+    'Chest Tube',
+    'Foley Catheter',
+  ];
+
+  bool _formOpen = false;
+  int? _editIndex;
+  final _type = TextEditingController();
+  final _size = TextEditingController();
+  final _secured = TextEditingController();
+  final _date = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _type.dispose();
+    _size.dispose();
+    _secured.dispose();
+    _date.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('connections');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _type.text = (existing?['type'] ?? '').toString();
+      _size.text = (existing?['size'] ?? '').toString();
+      _secured.text = (existing?['secured'] ?? '').toString();
+      _date.text =
+          (existing?['date'] ?? formatShortDate(DateTime.now())).toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final typeVal = _type.text.trim();
+    if (typeVal.isEmpty) return;
+    final items = p.records('connections');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'type': typeVal,
+      'size': _size.text.trim(),
+      'secured': _secured.text.trim(),
+      'date': _date.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'connections', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('connections');
+    return SectionCard(
+      title: 'Connections / Lines',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = 0; i < items.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Text((items[i]['type'] ?? '').toString()),
+                  subtitle: Text(
+                    'Size: ${items[i]['size'] ?? '-'}   |   Secured at: ${items[i]['secured'] ?? '-'}   |   Insertion date: ${items[i]['date'] ?? '-'}',
+                  ),
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('connections')..removeAt(i);
+                            _saveRecs(p, 'connections', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null
+                          ? 'Add connection / line'
+                          : 'Edit connection / line',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_editIndex == null) ...[
+                            Wrap(spacing: 6, runSpacing: 4, children: [
+                              for (final c in _commonConnections)
+                                ActionChip(
+                                  label: Text(c,
+                                      style: const TextStyle(fontSize: 11.5)),
+                                  onPressed: () =>
+                                      setState(() => _type.text = c),
+                                ),
+                            ]),
+                            const SizedBox(height: 10),
+                          ],
+                          TextField(
+                            controller: _type,
+                            decoration: const InputDecoration(
+                                labelText: 'Connection type (any type)'),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _size,
+                                decoration:
+                                    const InputDecoration(labelText: 'Size'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _secured,
+                                decoration: const InputDecoration(
+                                    labelText: 'Secured / fixed at'),
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 8),
+                          DatePickerTextField(
+                            controller: _date,
+                            label: 'Insertion date',
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add connection'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Imaging (with Consultant name!) =================
+class InlineImagingSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  final Widget? legacyNotes;
+  const InlineImagingSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+    this.legacyNotes,
+  });
+
+  @override
+  State<InlineImagingSection> createState() => _InlineImagingSectionState();
+}
+
+class _InlineImagingSectionState extends State<InlineImagingSection> {
+  static const _options = [
+    'Echo',
+    'Transfontanelle',
+    'Renal',
+    'CT',
+    'Ultrasound',
+    'Other',
+  ];
+
+  bool _formOpen = false;
+  int? _editIndex;
+  String _kind = 'Echo';
+  final _consultant = TextEditingController();
+  final _date = TextEditingController();
+  final _result = TextEditingController();
+  final _notes = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _consultant.dispose();
+    _date.dispose();
+    _result.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('imaging_records');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    final prevKind = (existing?['type'] ?? '').toString();
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _kind = _options.contains(prevKind) ? prevKind : 'Echo';
+      _consultant.text = (existing?['consultant'] ?? '').toString();
+      _date.text = (existing?['date'] ??
+              DateTime.now().toString().substring(0, 16))
+          .toString();
+      _result.text = (existing?['result'] ?? '').toString();
+      _notes.text = (existing?['notes'] ?? '').toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final items = p.records('imaging_records');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'type': _kind,
+      'consultant': _consultant.text.trim(),
+      'date': _date.text.trim(),
+      'result': _result.text.trim(),
+      'notes': _notes.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'imaging_records', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('imaging_records');
+    return SectionCard(
+      title: 'Imaging',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = items.length - 1; i >= 0; i--)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Text('${items[i]['type'] ?? 'Study'}'),
+                  subtitle: Text([
+                    if ((items[i]['date'] ?? '').toString().trim().isNotEmpty)
+                      '${items[i]['date']}',
+                    if ((items[i]['consultant'] ?? '')
+                        .toString()
+                        .trim()
+                        .isNotEmpty)
+                      'Consultant: ${items[i]['consultant']}',
+                    if ((items[i]['result'] ?? '').toString().trim().isNotEmpty)
+                      '${items[i]['result']}',
+                    if ((items[i]['notes'] ?? '').toString().trim().isNotEmpty)
+                      'Notes: ${items[i]['notes']}',
+                  ].join('\n')),
+                  isThreeLine: true,
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('imaging_records')
+                              ..removeAt(i);
+                            _saveRecs(p, 'imaging_records', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null ? 'Add imaging' : 'Edit imaging',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: _kind,
+                                decoration:
+                                    const InputDecoration(labelText: 'Study'),
+                                items: _options
+                                    .map((x) => DropdownMenuItem(
+                                        value: x, child: Text(x)))
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _kind = v);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _consultant,
+                                decoration: const InputDecoration(
+                                  labelText: 'Consultant name',
+                                  hintText: 'Dr. ...',
+                                ),
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _date,
+                            decoration:
+                                const InputDecoration(labelText: 'Date / time'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _result,
+                            decoration: const InputDecoration(
+                                labelText: 'Findings / result'),
+                            minLines: 2,
+                            maxLines: 4,
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _notes,
+                            decoration:
+                                const InputDecoration(labelText: 'Notes'),
+                            minLines: 2,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add imaging study'),
+                    ),
+            ),
+          ?widget.legacyNotes,
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Cultures =================
+class InlineCultureSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  final Widget? legacyNotes;
+  const InlineCultureSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+    this.legacyNotes,
+  });
+
+  @override
+  State<InlineCultureSection> createState() => _InlineCultureSectionState();
+}
+
+class _InlineCultureSectionState extends State<InlineCultureSection> {
+  static const _options = [
+    'Blood',
+    'Urine',
+    'CSF',
+    'Tracheal aspirate',
+    'Other',
+  ];
+
+  bool _formOpen = false;
+  int? _editIndex;
+  String _type = 'Blood';
+  final _date = TextEditingController();
+  final _result = TextEditingController();
+  final _notes = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _date.dispose();
+    _result.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('cultures');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    final prevType = (existing?['type'] ?? '').toString();
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _type = _options.contains(prevType) ? prevType : 'Blood';
+      _date.text = (existing?['date'] ??
+              DateTime.now().toString().substring(0, 16))
+          .toString();
+      _result.text = (existing?['result'] ?? '').toString();
+      _notes.text = (existing?['notes'] ?? '').toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final items = p.records('cultures');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'type': _type,
+      'date': _date.text.trim(),
+      'result': _result.text.trim(),
+      'notes': _notes.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'cultures', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('cultures');
+    return SectionCard(
+      title: 'Cultures',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = items.length - 1; i >= 0; i--)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Text('${items[i]['type'] ?? 'Culture'} culture'),
+                  subtitle: Text(
+                    '${items[i]['date'] ?? ''}\n${items[i]['result'] ?? 'Pending'}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${items[i]['notes']}'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('cultures')..removeAt(i);
+                            _saveRecs(p, 'cultures', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null ? 'Add culture' : 'Edit culture',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            initialValue: _type,
+                            decoration: const InputDecoration(
+                                labelText: 'Culture type'),
+                            items: _options
+                                .map((x) => DropdownMenuItem(
+                                    value: x, child: Text(x)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _type = v);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _date,
+                            decoration: const InputDecoration(
+                                labelText: 'Collection date / time'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _result,
+                            decoration:
+                                const InputDecoration(labelText: 'Result'),
+                            minLines: 2,
+                            maxLines: 4,
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _notes,
+                            decoration:
+                                const InputDecoration(labelText: 'Notes'),
+                            minLines: 2,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add culture'),
+                    ),
+            ),
+          ?widget.legacyNotes,
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Blood Products =================
+class InlineBloodProductSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineBloodProductSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineBloodProductSection> createState() =>
+      _InlineBloodProductSectionState();
+}
+
+class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
+  static const _options = ['PRBCs', 'FFP', 'Platelets', 'Other'];
+
+  bool _formOpen = false;
+  int? _editIndex;
+  String _type = 'PRBCs';
+  final _date = TextEditingController();
+  final _volume = TextEditingController();
+  final _notes = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _date.dispose();
+    _volume.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('blood_products');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    final prevType = (existing?['type'] ?? '').toString();
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _type = _options.contains(prevType) ? prevType : 'PRBCs';
+      _date.text = (existing?['date'] ??
+              DateTime.now().toString().substring(0, 16))
+          .toString();
+      _volume.text = (existing?['volume'] ?? '').toString();
+      _notes.text = (existing?['notes'] ?? '').toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final items = p.records('blood_products');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'type': _type,
+      'date': _date.text.trim(),
+      'volume': _volume.text.trim(),
+      'notes': _notes.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'blood_products', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('blood_products');
+    return SectionCard(
+      title: 'Blood Products',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = items.length - 1; i >= 0; i--)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Text(
+                    '${items[i]['type'] ?? 'Product'} — ${items[i]['volume'] ?? '-'} ml',
+                  ),
+                  subtitle: Text(
+                    '${items[i]['date'] ?? ''}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\n${items[i]['notes']}'}',
+                  ),
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('blood_products')
+                              ..removeAt(i);
+                            _saveRecs(p, 'blood_products', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null
+                          ? 'Add blood product'
+                          : 'Edit blood product',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            initialValue: _type,
+                            decoration:
+                                const InputDecoration(labelText: 'Product'),
+                            items: _options
+                                .map((x) => DropdownMenuItem(
+                                    value: x, child: Text(x)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _type = v);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _date,
+                                decoration: const InputDecoration(
+                                    labelText: 'Date / time'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _volume,
+                                decoration: const InputDecoration(
+                                    labelText: 'Volume (ml)'),
+                                keyboardType: TextInputType.number,
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _notes,
+                            decoration:
+                                const InputDecoration(labelText: 'Notes'),
+                            minLines: 2,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add blood product'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Events =================
+class InlineEventSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineEventSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineEventSection> createState() => _InlineEventSectionState();
+}
+
+class _InlineEventSectionState extends State<InlineEventSection> {
+  bool _formOpen = false;
+  int? _editIndex;
+  final _event = TextEditingController();
+  final _date = TextEditingController();
+  final _action = TextEditingController();
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _event.dispose();
+    _date.dispose();
+    _action.dispose();
+    super.dispose();
+  }
+
+  void _openForm({int? editIndex}) {
+    final items = p.records('events');
+    final existing =
+        (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
+    setState(() {
+      _formOpen = true;
+      _editIndex = editIndex;
+      _event.text = (existing?['event'] ?? '').toString();
+      _date.text = (existing?['date'] ??
+              DateTime.now().toString().substring(0, 16))
+          .toString();
+      _action.text = (existing?['action'] ?? '').toString();
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editIndex = null;
+      });
+
+  void _save() {
+    final eventVal = _event.text.trim();
+    if (eventVal.isEmpty) return;
+    final items = p.records('events');
+    final existing = (_editIndex != null && _editIndex! < items.length)
+        ? items[_editIndex!]
+        : null;
+    final record = <String, dynamic>{
+      'event': eventVal,
+      'date': _date.text.trim(),
+      'action': _action.text.trim(),
+      'createdAt':
+          existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    };
+    if (_editIndex != null && _editIndex! < items.length) {
+      items[_editIndex!] = record;
+    } else {
+      items.add(record);
+    }
+    _saveRecs(p, 'events', items);
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('events');
+    return SectionCard(
+      title: 'Events',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = items.length - 1; i >= 0; i--)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                  title: Text((items[i]['event'] ?? '').toString()),
+                  subtitle: Text(
+                    '${items[i]['date'] ?? ''}\nAction: ${items[i]['action'] ?? '-'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: widget.readOnly
+                      ? null
+                      : _rowActions(
+                          onEdit: () => _openForm(editIndex: i),
+                          onDelete: () {
+                            final next = p.records('events')..removeAt(i);
+                            _saveRecs(p, 'events', next);
+                          },
+                        ),
+                ),
+              ),
+            ),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editIndex == null ? 'Add event' : 'Edit event',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: _event,
+                            decoration: const InputDecoration(
+                                labelText: 'Event / observation'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _date,
+                            decoration:
+                                const InputDecoration(labelText: 'Date / time'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _action,
+                            decoration: const InputDecoration(
+                                labelText: 'Action taken'),
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add event'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= Follow Up =================
+class InlineFollowUpSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineFollowUpSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineFollowUpSection> createState() => _InlineFollowUpSectionState();
+}
+
+class _InlineFollowUpSectionState extends State<InlineFollowUpSection> {
+  bool _formOpen = false;
+  Map<String, dynamic>? _editingItem;
+  List<Map<String, dynamic>>? _editingList;
+  int? _editingIdx;
+  final _note = TextEditingController();
+  DateTime? _dueDateTime;
+  int _remindBeforeMin = 30;
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _openForm({
+    Map<String, dynamic>? existing,
+    List<Map<String, dynamic>>? sortedList,
+    int? sortedIndex,
+  }) {
+    setState(() {
+      _formOpen = true;
+      _editingItem = existing;
+      _editingList = sortedList;
+      _editingIdx = sortedIndex;
+      _note.text = (existing?['note'] ?? '').toString();
+      _dueDateTime = existing?['dueAtMs'] is num
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (existing!['dueAtMs'] as num).toInt())
+          : null;
+      _remindBeforeMin = existing?['remindBeforeMin'] is num
+          ? (existing!['remindBeforeMin'] as num).toInt()
+          : 30;
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editingItem = null;
+        _editingList = null;
+        _editingIdx = null;
+      });
+
+  void _save() {
+    final noteVal = _note.text.trim();
+    if (noteVal.isEmpty) return;
+    final now = DateTime.now();
+    final item = <String, dynamic>{
+      'id': _editingItem?['id'] ?? 'fu_${now.millisecondsSinceEpoch}',
+      'note': noteVal,
+      'timestamp': _editingItem?['timestamp'] ?? _formatFuStamp(now),
+      'createdAt': _editingItem?['createdAt'] ?? now.millisecondsSinceEpoch,
+      'by': appState.currentUserName,
+      'done': _editingItem?['done'] == true,
+      if (_dueDateTime != null) 'dueAtMs': _dueDateTime!.millisecondsSinceEpoch,
+      if (_dueDateTime != null) 'remindBeforeMin': _remindBeforeMin,
+    };
+    if (_editingList != null &&
+        _editingIdx != null &&
+        _editingIdx! < _editingList!.length) {
+      _editingList![_editingIdx!] = item;
+      _saveRecs(p, 'follow_ups', _editingList!);
+    } else {
+      final items = p.records('follow_ups')..add(item);
+      _saveRecs(p, 'follow_ups', items);
+    }
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('follow_ups');
+    items.sort(
+      (a, b) =>
+          ((b['createdAt'] ?? 0) as num).compareTo((a['createdAt'] ?? 0) as num),
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+    return SectionCard(
+      title: 'Follow Up',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            const Text('No data yet', style: TextStyle(color: MC.muted)),
+          for (var i = 0; i < items.length; i++)
+            Builder(builder: (_) {
+              final item = items[i];
+              final done = item['done'] == true;
+              final dueRaw = item['dueAtMs'];
+              final dueAtMs = dueRaw is num ? dueRaw.toInt() : null;
+              final overdue = !done && dueAtMs != null && nowMs >= dueAtMs;
+              final by = (item['by'] ?? '').toString().trim();
+              final subtitleParts = <String>[
+                if ((item['timestamp'] ?? '').toString().isNotEmpty)
+                  (item['timestamp'] ?? '').toString(),
+                if (by.isNotEmpty) 'by $by',
+                if (dueAtMs != null)
+                  'Due: ${_formatFuStamp(DateTime.fromMillisecondsSinceEpoch(dueAtMs))}',
+              ];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  child: ListTile(
+                    onTap: widget.readOnly
+                        ? null
+                        : () => _openForm(
+                              existing: item,
+                              sortedList: items,
+                              sortedIndex: i,
+                            ),
+                    leading: Checkbox(
+                      value: done,
+                      onChanged: widget.readOnly
+                          ? null
+                          : (checked) {
+                              items[i]['done'] = checked == true;
+                              _saveRecs(p, 'follow_ups', items);
+                            },
+                    ),
+                    title: Text(
+                      (item['note'] ?? '').toString(),
+                      style: TextStyle(
+                        decoration: done ? TextDecoration.lineThrough : null,
+                        color: done ? MC.mutedOf(context) : null,
+                        fontWeight:
+                            overdue ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (subtitleParts.isNotEmpty)
+                          Text(subtitleParts.join(' · '),
+                              style: const TextStyle(fontSize: 12)),
+                        if (overdue)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: StatusChip(
+                              'Overdue',
+                              Color(0xFFD64545),
+                              icon: Icons.warning_amber_rounded,
+                            ),
+                          ),
+                      ],
+                    ),
+                    trailing: widget.readOnly
+                        ? null
+                        : _rowActions(
+                            onEdit: () => _openForm(
+                              existing: item,
+                              sortedList: items,
+                              sortedIndex: i,
+                            ),
+                            onDelete: () {
+                              items.removeAt(i);
+                              _saveRecs(p, 'follow_ups', items);
+                            },
+                          ),
+                  ),
+                ),
+              );
+            }),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editingItem == null
+                          ? 'Add follow-up'
+                          : 'Edit follow-up',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextField(
+                            controller: _note,
+                            minLines: 2,
+                            maxLines: 5,
+                            decoration: const InputDecoration(
+                              labelText: 'Follow-up note',
+                              hintText: 'Write the patient follow-up...',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final now = DateTime.now();
+                                  final pickedDate = await showDatePicker(
+                                    context: context,
+                                    initialDate: _dueDateTime ?? now,
+                                    firstDate:
+                                        now.subtract(const Duration(days: 1)),
+                                    lastDate: now.add(const Duration(days: 365)),
+                                  );
+                                  if (pickedDate == null || !context.mounted) {
+                                    return;
+                                  }
+                                  final pickedTime = await showTimePicker(
+                                    context: context,
+                                    initialTime: _dueDateTime != null
+                                        ? TimeOfDay.fromDateTime(_dueDateTime!)
+                                        : TimeOfDay.fromDateTime(
+                                            now.add(const Duration(hours: 1)),
+                                          ),
+                                  );
+                                  if (pickedTime == null) return;
+                                  setState(() {
+                                    _dueDateTime = DateTime(
+                                      pickedDate.year,
+                                      pickedDate.month,
+                                      pickedDate.day,
+                                      pickedTime.hour,
+                                      pickedTime.minute,
+                                    );
+                                  });
+                                },
+                                icon: const Icon(Icons.alarm_add_outlined,
+                                    size: 18),
+                                label: Text(
+                                  _dueDateTime == null
+                                      ? 'Set reminder time (optional)'
+                                      : 'Due: ${_formatFuStamp(_dueDateTime!)}',
+                                ),
+                              ),
+                            ),
+                            if (_dueDateTime != null)
+                              IconButton(
+                                tooltip: 'Clear reminder',
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () =>
+                                    setState(() => _dueDateTime = null),
+                              ),
+                          ]),
+                          if (_dueDateTime != null) ...[
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<int>(
+                              initialValue: _remindBeforeMin,
+                              decoration: const InputDecoration(
+                                  labelText: 'Remind before'),
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 0, child: Text('At due time')),
+                                DropdownMenuItem(
+                                    value: 15,
+                                    child: Text('15 minutes before')),
+                                DropdownMenuItem(
+                                    value: 30,
+                                    child: Text('30 minutes before')),
+                                DropdownMenuItem(
+                                    value: 60, child: Text('1 hour before')),
+                                DropdownMenuItem(
+                                    value: -1, child: Text('No notification')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() => _remindBeforeMin = v);
+                                }
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(
+                              onPressed: _closeForm,
+                              child: const Text('Cancel'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _save,
+                              child: const Text('Save'),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add follow-up'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================= To Do (per-patient tasks with priority) =================
+Color todoPriorityColor(String priority) => switch (priority) {
+      'Critical' => const Color(0xFFDC2626),
+      'Urgent' => const Color(0xFFD97706),
+      _ => const Color(0xFF7C3AED),
+    };
+
+class InlineToDoSection extends StatefulWidget {
+  final Patient patient;
+  final bool readOnly;
+  const InlineToDoSection({
+    super.key,
+    required this.patient,
+    this.readOnly = false,
+  });
+
+  @override
+  State<InlineToDoSection> createState() => _InlineToDoSectionState();
+}
+
+class _InlineToDoSectionState extends State<InlineToDoSection> {
+  static const _priorities = ['Normal', 'Urgent', 'Critical'];
+  static const _quickTasks = [
+    'Repeat CRP',
+    'Follow up culture',
+    'Check ABG',
+    'Echo',
+    'Remove line',
+    'Weight check',
+    'Update parents',
+  ];
+
+  bool _formOpen = false;
+  Map<String, dynamic>? _editingItem;
+  List<Map<String, dynamic>>? _editingList;
+  int? _editingIdx;
+  final _task = TextEditingController();
+  final _due = TextEditingController();
+  String _priority = 'Normal';
+
+  Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _task.dispose();
+    _due.dispose();
+    super.dispose();
+  }
+
+  void _openForm({
+    Map<String, dynamic>? existing,
+    List<Map<String, dynamic>>? sortedList,
+    int? sortedIndex,
+  }) {
+    final prevP = (existing?['priority'] ?? '').toString();
+    setState(() {
+      _formOpen = true;
+      _editingItem = existing;
+      _editingList = sortedList;
+      _editingIdx = sortedIndex;
+      _task.text = (existing?['task'] ?? '').toString();
+      _due.text = (existing?['due'] ?? '').toString();
+      _priority = _priorities.contains(prevP) ? prevP : 'Normal';
+    });
+  }
+
+  void _closeForm() => setState(() {
+        _formOpen = false;
+        _editingItem = null;
+        _editingList = null;
+        _editingIdx = null;
+      });
+
+  void _save() {
+    final taskVal = _task.text.trim();
+    if (taskVal.isEmpty) return;
+    final now = DateTime.now();
+    final item = <String, dynamic>{
+      'id': _editingItem?['id'] ?? 'todo_${now.millisecondsSinceEpoch}',
+      'task': taskVal,
+      'priority': _priority,
+      'due': _due.text.trim(),
+      'done': _editingItem?['done'] == true,
+      'timestamp': _editingItem?['timestamp'] ?? _formatFuStamp(now),
+      'createdAt': _editingItem?['createdAt'] ?? now.millisecondsSinceEpoch,
+      'by': appState.currentUserName,
+    };
+    if (_editingList != null &&
+        _editingIdx != null &&
+        _editingIdx! < _editingList!.length) {
+      _editingList![_editingIdx!] = item;
+      _saveRecs(p, 'todos', _editingList!);
+    } else {
+      final items = p.records('todos')..add(item);
+      _saveRecs(p, 'todos', items);
+    }
+    _closeForm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = p.records('todos');
+    const pRank = {'Critical': 0, 'Urgent': 1, 'Normal': 2};
+    items.sort((a, b) {
+      final da = a['done'] == true ? 1 : 0;
+      final db = b['done'] == true ? 1 : 0;
+      if (da != db) return da.compareTo(db);
+      final pa = pRank[(a['priority'] ?? 'Normal').toString()] ?? 2;
+      final pb = pRank[(b['priority'] ?? 'Normal').toString()] ?? 2;
+      if (pa != pb) return pa.compareTo(pb);
+      return ((b['createdAt'] ?? 0) as num)
+          .compareTo((a['createdAt'] ?? 0) as num);
+    });
+    final pendingCount = items.where((t) => t['done'] != true).length;
+
+    return SectionCard(
+      title: 'To Do',
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(
+          color: pendingCount > 0
+              ? const Color(0xFF7C3AED)
+              : const Color(0xFF16A34A).withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          pendingCount > 0 ? '$pendingCount pending' : 'All done',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: pendingCount > 0 ? Colors.white : const Color(0xFF16A34A),
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (items.isEmpty && !_formOpen)
+            Text('No To Do tasks yet.',
+                style: TextStyle(color: MC.mutedOf(context))),
+          for (var i = 0; i < items.length; i++)
+            Builder(builder: (_) {
+              final item = items[i];
+              final done = item['done'] == true;
+              final prio = (item['priority'] ?? 'Normal').toString();
+              final pColor = todoPriorityColor(prio);
+              final due = (item['due'] ?? '').toString().trim();
+              final by = (item['by'] ?? '').toString().trim();
+              final sub = [
+                if (due.isNotEmpty) 'Due: $due',
+                if (by.isNotEmpty) 'by $by',
+                if ((item['timestamp'] ?? '').toString().isNotEmpty)
+                  (item['timestamp'] ?? '').toString(),
+              ].join(' · ');
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: IntrinsicHeight(
+                    child: Row(children: [
+                      Container(
+                        width: 4,
+                        color: done ? const Color(0xFF16A34A) : pColor,
+                      ),
+                      Expanded(
+                        child: ListTile(
+                          onTap: widget.readOnly
+                              ? null
+                              : () => _openForm(
+                                    existing: item,
+                                    sortedList: items,
+                                    sortedIndex: i,
+                                  ),
+                          leading: Checkbox(
+                            value: done,
+                            activeColor: const Color(0xFF16A34A),
+                            onChanged: widget.readOnly
+                                ? null
+                                : (checked) {
+                                    items[i]['done'] = checked == true;
+                                    _saveRecs(p, 'todos', items);
+                                  },
+                          ),
+                          title: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                (item['task'] ?? '').toString(),
+                                style: TextStyle(
+                                  decoration: done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: done ? MC.mutedOf(context) : null,
+                                  fontWeight: done
+                                      ? FontWeight.w400
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                              if (!done && prio != 'Normal')
+                                StatusChip(prio, pColor),
+                            ],
+                          ),
+                          subtitle: sub.isEmpty
+                              ? null
+                              : Text(sub, style: const TextStyle(fontSize: 12)),
+                          trailing: widget.readOnly
+                              ? null
+                              : _rowActions(
+                                  onEdit: () => _openForm(
+                                    existing: item,
+                                    sortedList: items,
+                                    sortedIndex: i,
+                                  ),
+                                  onDelete: () {
+                                    items.removeAt(i);
+                                    _saveRecs(p, 'todos', items);
+                                  },
+                                ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              );
+            }),
+          if (!widget.readOnly)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _formOpen
+                  ? _inlinePanel(
+                      context,
+                      title: _editingItem == null
+                          ? 'Add To Do task'
+                          : 'Edit To Do task',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_editingItem == null) ...[
+                            Wrap(spacing: 6, runSpacing: 4, children: [
+                              for (final qt in _quickTasks)
+                                ActionChip(
+                                  label: Text(qt,
+                                      style: const TextStyle(fontSize: 11.5)),
+                                  onPressed: () =>
+                                      setState(() => _task.text = qt),
+                                ),
+                            ]),
+                            const SizedBox(height: 10),
+                          ],
+                          TextField(
+                            controller: _task,
+                            decoration: const InputDecoration(
+                              labelText: 'Task / action required',
+                              hintText: 'e.g. Repeat CBC, Call cardiology...',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final pr in _priorities)
+                                ChoiceChip(
+                                  label: Text(pr),
+                                  selected: _priority == pr,
+                                  selectedColor: todoPriorityColor(pr)
+                                      .withValues(alpha: 0.2),
+                                  onSelected: (_) =>
+                                      setState(() => _priority = pr),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _due,
+                            decoration: const InputDecoration(
+                              labelText: 'Due / time (optional)',
+                              hintText: 'e.g. 22/12 18:00 or Night shift',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                onPressed: _closeForm,
+                                child: const Text('Cancel'),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: _save,
+                                child: const Text('Save'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => _openForm(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add To Do'),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -72,6 +72,8 @@ String _formatDayLabel(String dayKey) {
 String _formatDayInline(String dayKey) =>
     _formatDayLabel(dayKey).replaceAll('\n', ' · ');
 
+enum _LabPanel { none, daySheet, singleLab, manageNames, editCell }
+
 class LabSheetSection extends StatefulWidget {
   final Patient patient;
   final bool readOnly;
@@ -89,8 +91,51 @@ class LabSheetSection extends StatefulWidget {
 class _LabSheetSectionState extends State<LabSheetSection> {
   bool _sheetView = true;
   bool _showAllRows = false;
+  _LabPanel _activePanel = _LabPanel.none;
+
+  // Day sheet state
+  DateTime _selectedDate = DateTime.now();
+  final _dayTimeCtrl = TextEditingController();
+  final _dayNewTestCtrl = TextEditingController();
+  final Map<String, TextEditingController> _dayCtrls = {};
+  String? _dayAddErr;
+
+  // Single lab state
+  final _singleNameCtrl = TextEditingController();
+  final _singleValCtrl = TextEditingController();
+  final _singleDateCtrl = TextEditingController();
+
+  // Manage lab names state
+  final _manageNewCtrl = TextEditingController();
+  String? _manageErr;
+
+  // Edit cell state
+  String _cellTestName = '';
+  String _cellDayKey = '';
+  _LabEntry? _cellExisting;
+  final _cellValCtrl = TextEditingController();
+  final _cellDateCtrl = TextEditingController();
 
   Patient get p => widget.patient;
+
+  @override
+  void dispose() {
+    _dayTimeCtrl.dispose();
+    _dayNewTestCtrl.dispose();
+    for (final c in _dayCtrls.values) {
+      c.dispose();
+    }
+    _singleNameCtrl.dispose();
+    _singleValCtrl.dispose();
+    _singleDateCtrl.dispose();
+    _manageNewCtrl.dispose();
+    _cellValCtrl.dispose();
+    _cellDateCtrl.dispose();
+    super.dispose();
+  }
+
+  String _dayKeyFor(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
   List<_LabEntry> _parseEntries() {
     final lines = p.lines('labs');
@@ -120,7 +165,7 @@ class _LabSheetSectionState extends State<LabSheetSection> {
     days.sort((a, b) {
       if (a == 'Undated') return 1;
       if (b == 'Undated') return -1;
-      return b.compareTo(a); // newest day first
+      return b.compareTo(a);
     });
     return days;
   }
@@ -129,483 +174,482 @@ class _LabSheetSectionState extends State<LabSheetSection> {
     patientStore.updateField(p, 'labs', lines.join('\n'), immediate: true);
   }
 
-  Future<void> _manageLabNamesDialog() async {
-    final newCtrl = TextEditingController();
-    String? err;
-    await showDialog<void>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => ListenableBuilder(
-          listenable: appState,
-          builder: (d, _) => AlertDialog(
-            title: const Text('Lab Test Names'),
-            content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (!widget.readOnly) ...[
-                      Row(children: [
-                        Expanded(
-                          child: TextField(
-                            controller: newCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Add new lab test',
-                              hintText: 'e.g. Retic, Ferritin, Lactate, GGT',
-                            ),
-                            onSubmitted: (_) async {
-                              final res =
-                                  await appState.addLabName(newCtrl.text);
-                              if (res == null) {
-                                newCtrl.clear();
-                                setD(() => err = null);
-                              } else {
-                                setD(() => err = res);
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.icon(
-                          onPressed: () async {
-                            final res = await appState.addLabName(newCtrl.text);
-                            if (res == null) {
-                              newCtrl.clear();
-                              setD(() => err = null);
-                            } else {
-                              setD(() => err = res);
-                            }
-                          },
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Add'),
-                        ),
-                      ]),
-                      if (err != null) ...[
-                        const SizedBox(height: 6),
-                        Text(err!,
-                            style: const TextStyle(
-                                color: Colors.red, fontSize: 12)),
-                      ],
-                      const SizedBox(height: 14),
-                    ],
-                    const Text(
-                      'Available tests in Lab Sheet:',
-                      style: TextStyle(fontSize: 12, color: MC.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final name in appState.labNames)
-                          InputChip(
-                            label: Text(name),
-                            onDeleted: widget.readOnly
-                                ? null
-                                : () => appState.removeLabName(name),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(d),
-                  child: const Text('Done')),
-            ],
-          ),
-        ),
-      ),
-    );
-    newCtrl.dispose();
+  void _syncDayControllers(String dayKey) {
+    final entries = _parseEntries().where((e) => e.dayKey == dayKey).toList();
+    final byTest = <String, String>{};
+    for (final e in entries) {
+      byTest[e.test.toLowerCase()] = e.value;
+    }
+    final allTests = <String>{
+      ...appState.labNames,
+      for (final e in entries) e.test,
+    };
+    for (final t in allTests) {
+      final ctrl = _dayCtrls.putIfAbsent(t, () => TextEditingController());
+      ctrl.text = byTest[t.toLowerCase()] ?? '';
+    }
   }
 
-  Future<void> _openDaySheetDialog({String? initialDayKey}) async {
+  void _openDaySheet({String? initialDayKey}) {
     if (widget.readOnly) return;
     final now = DateTime.now();
-    var selectedDate = initialDayKey != null && initialDayKey != 'Undated'
+    _selectedDate = initialDayKey != null && initialDayKey != 'Undated'
         ? (DateTime.tryParse(initialDayKey) ?? now)
         : now;
-    final timeCtrl = TextEditingController(
-      text:
-          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-    );
-    final newTestCtrl = TextEditingController();
-    final controllers = <String, TextEditingController>{};
-
-    void syncControllersForDay(String dayKey) {
-      final entries = _parseEntries().where((e) => e.dayKey == dayKey).toList();
-      final byTest = <String, String>{};
-      for (final e in entries) {
-        byTest[e.test.toLowerCase()] = e.value;
-      }
-      final allTests = <String>{
-        ...appState.labNames,
-        for (final e in entries) e.test,
-      };
-      for (final t in allTests) {
-        final ctrl = controllers.putIfAbsent(t, () => TextEditingController());
-        ctrl.text = byTest[t.toLowerCase()] ?? '';
-      }
-    }
-
-    String dayKeyFor(DateTime dt) =>
-        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-
-    syncControllersForDay(dayKeyFor(selectedDate));
-    String? addErr;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) {
-          final currentDay = dayKeyFor(selectedDate);
-          final testNames = <String>[
-            ...appState.labNames,
-            for (final k in controllers.keys)
-              if (!appState.labNames
-                  .any((x) => x.toLowerCase() == k.toLowerCase()))
-                k,
-          ];
-          return AlertDialog(
-            title: Text('Daily Lab Sheet · ${_formatDayInline(currentDay)}'),
-            content: SizedBox(
-              width: 560,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                              context: d,
-                              initialDate: selectedDate,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2035),
-                            );
-                            if (picked != null) {
-                              setD(() {
-                                selectedDate = picked;
-                                syncControllersForDay(dayKeyFor(picked));
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.calendar_today, size: 16),
-                          label: Text('Date: $currentDay'),
-                        ),
-                        SizedBox(
-                          width: 130,
-                          child: TextField(
-                            controller: timeCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Time',
-                              hintText: 'HH:MM',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: newTestCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Add custom lab test name',
-                            hintText: 'e.g. Retic, Ferritin, Lactate',
-                          ),
-                          onSubmitted: (_) async {
-                            final name = newTestCtrl.text.trim();
-                            final err = await appState.addLabName(name);
-                            if (err == null) {
-                              controllers.putIfAbsent(
-                                  name, () => TextEditingController());
-                              newTestCtrl.clear();
-                              setD(() => addErr = null);
-                            } else {
-                              setD(() => addErr = err);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final name = newTestCtrl.text.trim();
-                          final err = await appState.addLabName(name);
-                          if (err == null) {
-                            controllers.putIfAbsent(
-                                name, () => TextEditingController());
-                            newTestCtrl.clear();
-                            setD(() => addErr = null);
-                          } else {
-                            setD(() => addErr = err);
-                          }
-                        },
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Add test'),
-                      ),
-                    ]),
-                    if (addErr != null) ...[
-                      const SizedBox(height: 4),
-                      Text(addErr!,
-                          style:
-                              const TextStyle(color: Colors.red, fontSize: 12)),
-                    ],
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final test in testNames)
-                          SizedBox(
-                            width: 165,
-                            child: TextField(
-                              controller: controllers.putIfAbsent(
-                                  test, () => TextEditingController()),
-                              decoration: InputDecoration(
-                                labelText: test,
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(d, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(d, true),
-                child: const Text('Save Day Labs'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-
-    if (saved == true) {
-      final dayKey = dayKeyFor(selectedDate);
-      final t = timeCtrl.text.trim();
-      final stamp = t.isEmpty ? dayKey : '$dayKey $t';
-      final author = appState.currentUserName;
-
-      // Remove existing entries for this day that are being replaced/cleared
-      final existingLines = p.lines('labs');
-      final kept = <String>[];
-      final editedLower = controllers.keys.map((k) => k.toLowerCase()).toSet();
-      for (final line in existingLines) {
-        final parts = line.split('|');
-        final test = parts.isNotEmpty ? parts[0].trim() : '';
-        final dRaw = parts.length > 2 ? parts[2].trim() : '';
-        if (extractLabDayKey(dRaw) == dayKey &&
-            editedLower.contains(test.toLowerCase())) {
-          continue;
-        }
-        kept.add(line);
-      }
-      for (final entry in controllers.entries) {
-        final val = entry.value.text.trim().replaceAll('|', '/');
-        if (val.isNotEmpty) {
-          kept.add('${entry.key}|$val|$stamp|$author');
-        }
-      }
-      _saveLines(kept);
-    }
-
-    timeCtrl.dispose();
-    newTestCtrl.dispose();
-    for (final c in controllers.values) {
-      c.dispose();
-    }
+    _dayTimeCtrl.text =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    _dayNewTestCtrl.clear();
+    _dayAddErr = null;
+    _syncDayControllers(_dayKeyFor(_selectedDate));
+    setState(() => _activePanel = _LabPanel.daySheet);
   }
 
-  Future<void> _addSingleLab() async {
-    if (widget.readOnly) return;
-    final n = TextEditingController();
-    final v = TextEditingController();
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => ListenableBuilder(
-        listenable: appState,
-        builder: (d, _) => AlertDialog(
-          title: const Text('Add single lab'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final x in appState.labNames)
-                      ActionChip(label: Text(x), onPressed: () => n.text = x),
-                  ]),
-                  const SizedBox(height: 10),
-                  TextField(
-                      controller: n,
-                      decoration: const InputDecoration(labelText: 'Test name')),
-                  const SizedBox(height: 10),
-                  TextField(
-                      controller: v,
-                      decoration: const InputDecoration(labelText: 'Value')),
-                  const SizedBox(height: 10),
-                  TextField(
-                      controller: date,
-                      decoration: const InputDecoration(
-                          labelText: 'Date / time performed')),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final nVal = n.text.trim().replaceAll('|', '/');
-    final vVal = v.text.trim().replaceAll('|', '/');
-    final dVal = date.text.trim().replaceAll('|', '/');
-    n.dispose();
-    v.dispose();
-    date.dispose();
-    if (ok == true && nVal.isNotEmpty) {
-      if (!appState.labNames
-          .any((x) => x.toLowerCase() == nVal.toLowerCase())) {
-        await appState.addLabName(nVal);
+  void _saveDaySheet() {
+    final dayKey = _dayKeyFor(_selectedDate);
+    final t = _dayTimeCtrl.text.trim();
+    final stamp = t.isEmpty ? dayKey : '$dayKey $t';
+    final author = appState.currentUserName;
+
+    final existingLines = p.lines('labs');
+    final kept = <String>[];
+    final editedLower = _dayCtrls.keys.map((k) => k.toLowerCase()).toSet();
+    for (final line in existingLines) {
+      final parts = line.split('|');
+      final test = parts.isNotEmpty ? parts[0].trim() : '';
+      final dRaw = parts.length > 2 ? parts[2].trim() : '';
+      if (extractLabDayKey(dRaw) == dayKey &&
+          editedLower.contains(test.toLowerCase())) {
+        continue;
       }
-      _saveLines([
-        ...p.lines('labs'),
-        '$nVal|$vVal|$dVal|${appState.currentUserName}',
-      ]);
+      kept.add(line);
     }
+    for (final entry in _dayCtrls.entries) {
+      final val = entry.value.text.trim().replaceAll('|', '/');
+      if (val.isNotEmpty) {
+        kept.add('${entry.key}|$val|$stamp|$author');
+      }
+    }
+    _saveLines(kept);
+    setState(() => _activePanel = _LabPanel.none);
   }
 
-  Future<void> _editCellDialog(String testName, String dayKey,
-      _LabEntry? existing) async {
+  void _openSingleLab() {
     if (widget.readOnly) return;
-    final valCtrl = TextEditingController(text: existing?.value ?? '');
+    _singleNameCtrl.clear();
+    _singleValCtrl.clear();
+    _singleDateCtrl.text = DateTime.now().toString().substring(0, 16);
+    setState(() => _activePanel = _LabPanel.singleLab);
+  }
+
+  Future<void> _saveSingleLab() async {
+    final nVal = _singleNameCtrl.text.trim().replaceAll('|', '/');
+    final vVal = _singleValCtrl.text.trim().replaceAll('|', '/');
+    final dVal = _singleDateCtrl.text.trim().replaceAll('|', '/');
+    if (nVal.isEmpty) return;
+    if (!appState.labNames.any((x) => x.toLowerCase() == nVal.toLowerCase())) {
+      await appState.addLabName(nVal);
+    }
+    _saveLines([
+      ...p.lines('labs'),
+      '$nVal|$vVal|$dVal|${appState.currentUserName}',
+    ]);
+    if (mounted) setState(() => _activePanel = _LabPanel.none);
+  }
+
+  void _openManageNames() {
+    _manageNewCtrl.clear();
+    _manageErr = null;
+    setState(() => _activePanel =
+        _activePanel == _LabPanel.manageNames ? _LabPanel.none : _LabPanel.manageNames);
+  }
+
+  void _openEditCell(String testName, String dayKey, _LabEntry? existing) {
+    if (widget.readOnly) return;
     final now = DateTime.now();
     final timeStr = existing?.timePart.isNotEmpty == true
         ? existing!.timePart
         : '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    final dateCtrl = TextEditingController(
-      text: existing?.dateRaw.isNotEmpty == true
-          ? existing!.dateRaw
-          : (dayKey == 'Undated' ? '' : '$dayKey $timeStr'),
-    );
-    final action = await showDialog<String>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('$testName · ${_formatDayInline(dayKey)}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-            controller: valCtrl,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Value'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: dateCtrl,
-            decoration: const InputDecoration(labelText: 'Date / time'),
-          ),
-        ]),
-        actions: [
-          if (existing != null)
-            TextButton(
-              onPressed: () => Navigator.pop(d, 'delete'),
-              child:
-                  const Text('Delete', style: TextStyle(color: Colors.red)),
+    _cellTestName = testName;
+    _cellDayKey = dayKey;
+    _cellExisting = existing;
+    _cellValCtrl.text = existing?.value ?? '';
+    _cellDateCtrl.text = existing?.dateRaw.isNotEmpty == true
+        ? existing!.dateRaw
+        : (dayKey == 'Undated' ? '' : '$dayKey $timeStr');
+    setState(() => _activePanel = _LabPanel.editCell);
+  }
+
+  void _saveCellEdit() {
+    final newVal = _cellValCtrl.text.trim().replaceAll('|', '/');
+    final newDate = _cellDateCtrl.text.trim().replaceAll('|', '/');
+    final next = p.lines('labs');
+    final line = '$_cellTestName|$newVal|$newDate|${appState.currentUserName}';
+    if (_cellExisting != null) {
+      if (newVal.isEmpty) {
+        next.removeAt(_cellExisting!.index);
+      } else {
+        next[_cellExisting!.index] = line;
+      }
+    } else if (newVal.isNotEmpty) {
+      next.add(line);
+    }
+    _saveLines(next);
+    setState(() => _activePanel = _LabPanel.none);
+  }
+
+  void _deleteCellEdit() {
+    if (_cellExisting == null) return;
+    final next = p.lines('labs')..removeAt(_cellExisting!.index);
+    _saveLines(next);
+    setState(() => _activePanel = _LabPanel.none);
+  }
+
+  Widget _panelShell(String title, Widget child) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10, bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF162238) : const Color(0xFFF4F8FC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: MC.accentOf(context).withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: MC.headingOf(context),
+                ),
+              ),
             ),
-          TextButton(
-            onPressed: () => Navigator.pop(d, 'cancel'),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, 'save'),
-            child: const Text('Save'),
-          ),
+            IconButton(
+              tooltip: 'Close',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => setState(() => _activePanel = _LabPanel.none),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          child,
         ],
       ),
     );
-    final newVal = valCtrl.text.trim().replaceAll('|', '/');
-    final newDate = dateCtrl.text.trim().replaceAll('|', '/');
-    valCtrl.dispose();
-    dateCtrl.dispose();
+  }
 
-    if (action == 'delete' && existing != null) {
-      final next = p.lines('labs')..removeAt(existing.index);
-      _saveLines(next);
-    } else if (action == 'save') {
-      final next = p.lines('labs');
-      final line = '$testName|$newVal|$newDate|${appState.currentUserName}';
-      if (existing != null) {
-        if (newVal.isEmpty) {
-          next.removeAt(existing.index);
-        } else {
-          next[existing.index] = line;
-        }
-      } else if (newVal.isNotEmpty) {
-        next.add(line);
-      }
-      _saveLines(next);
+  Widget _buildInlinePanel() {
+    switch (_activePanel) {
+      case _LabPanel.none:
+        return const SizedBox.shrink();
+      case _LabPanel.daySheet:
+        final currentDay = _dayKeyFor(_selectedDate);
+        final testNames = <String>[
+          ...appState.labNames,
+          for (final k in _dayCtrls.keys)
+            if (!appState.labNames
+                .any((x) => x.toLowerCase() == k.toLowerCase()))
+              k,
+        ];
+        return _panelShell(
+          'Daily Lab Sheet · ${_formatDayInline(currentDay)}',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _selectedDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2035),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _selectedDate = picked;
+                        _syncDayControllers(_dayKeyFor(picked));
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today, size: 16),
+                  label: Text('Date: $currentDay'),
+                ),
+                SizedBox(
+                  width: 120,
+                  child: TextField(
+                    controller: _dayTimeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Time',
+                      hintText: 'HH:MM',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _dayNewTestCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Add custom lab test name',
+                    hintText: 'e.g. Retic, Ferritin, Lactate',
+                  ),
+                  onSubmitted: (_) async {
+                    final name = _dayNewTestCtrl.text.trim();
+                    final err = await appState.addLabName(name);
+                    if (err == null) {
+                      _dayCtrls.putIfAbsent(
+                          name, () => TextEditingController());
+                      _dayNewTestCtrl.clear();
+                      setState(() => _dayAddErr = null);
+                    } else {
+                      setState(() => _dayAddErr = err);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final name = _dayNewTestCtrl.text.trim();
+                  final err = await appState.addLabName(name);
+                  if (err == null) {
+                    _dayCtrls.putIfAbsent(name, () => TextEditingController());
+                    _dayNewTestCtrl.clear();
+                    setState(() => _dayAddErr = null);
+                  } else {
+                    setState(() => _dayAddErr = err);
+                  }
+                },
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add test'),
+              ),
+            ]),
+            if (_dayAddErr != null) ...[
+              const SizedBox(height: 4),
+              Text(_dayAddErr!,
+                  style: const TextStyle(color: Colors.red, fontSize: 12)),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final test in testNames)
+                  SizedBox(
+                    width: 145,
+                    child: TextField(
+                      controller: _dayCtrls.putIfAbsent(
+                          test, () => TextEditingController()),
+                      decoration: InputDecoration(
+                        labelText: test,
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(
+                onPressed: () => setState(() => _activePanel = _LabPanel.none),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _saveDaySheet,
+                child: const Text('Save Day Labs'),
+              ),
+            ]),
+          ]),
+        );
+
+      case _LabPanel.singleLab:
+        return _panelShell(
+          'Add single lab',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final x in appState.labNames)
+                ActionChip(
+                  label: Text(x),
+                  onPressed: () => setState(() => _singleNameCtrl.text = x),
+                ),
+            ]),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              SizedBox(
+                width: 180,
+                child: TextField(
+                  controller: _singleNameCtrl,
+                  decoration: const InputDecoration(labelText: 'Test name'),
+                ),
+              ),
+              SizedBox(
+                width: 130,
+                child: TextField(
+                  controller: _singleValCtrl,
+                  decoration: const InputDecoration(labelText: 'Value'),
+                ),
+              ),
+              SizedBox(
+                width: 190,
+                child: TextField(
+                  controller: _singleDateCtrl,
+                  decoration: const InputDecoration(labelText: 'Date / time'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(
+                onPressed: () => setState(() => _activePanel = _LabPanel.none),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _saveSingleLab,
+                child: const Text('Add'),
+              ),
+            ]),
+          ]),
+        );
+
+      case _LabPanel.manageNames:
+        return _panelShell(
+          'Manage Lab Test Names',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (!widget.readOnly) ...[
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _manageNewCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Add new lab test',
+                      hintText: 'e.g. Retic, Ferritin, Lactate, GGT',
+                    ),
+                    onSubmitted: (_) async {
+                      final res = await appState.addLabName(_manageNewCtrl.text);
+                      if (res == null) {
+                        _manageNewCtrl.clear();
+                        setState(() => _manageErr = null);
+                      } else {
+                        setState(() => _manageErr = res);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final res = await appState.addLabName(_manageNewCtrl.text);
+                    if (res == null) {
+                      _manageNewCtrl.clear();
+                      setState(() => _manageErr = null);
+                    } else {
+                      setState(() => _manageErr = res);
+                    }
+                  },
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add'),
+                ),
+              ]),
+              if (_manageErr != null) ...[
+                const SizedBox(height: 6),
+                Text(_manageErr!,
+                    style: const TextStyle(color: Colors.red, fontSize: 12)),
+              ],
+              const SizedBox(height: 12),
+            ],
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final name in appState.labNames)
+                  InputChip(
+                    label: Text(name),
+                    onDeleted: widget.readOnly
+                        ? null
+                        : () => appState.removeLabName(name),
+                  ),
+              ],
+            ),
+          ]),
+        );
+
+      case _LabPanel.editCell:
+        return _panelShell(
+          '$_cellTestName · ${_formatDayInline(_cellDayKey)}',
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              SizedBox(
+                width: 160,
+                child: TextField(
+                  controller: _cellValCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Value'),
+                ),
+              ),
+              SizedBox(
+                width: 200,
+                child: TextField(
+                  controller: _cellDateCtrl,
+                  decoration: const InputDecoration(labelText: 'Date / time'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              if (_cellExisting != null)
+                TextButton(
+                  onPressed: _deleteCellEdit,
+                  child: const Text('Delete',
+                      style: TextStyle(color: Colors.red)),
+                ),
+              TextButton(
+                onPressed: () => setState(() => _activePanel = _LabPanel.none),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _saveCellEdit,
+                child: const Text('Save'),
+              ),
+            ]),
+          ]),
+        );
     }
   }
 
   Widget _buildSheetMatrix(List<_LabEntry> entries) {
     final days = _sortedDays(entries);
     if (days.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'No lab results recorded yet. Tap "Add Day Labs" to fill today\'s lab sheet.',
-              style: TextStyle(color: MC.muted),
-            ),
-          ],
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          'No lab results recorded yet. Tap "Add Day Labs" to fill today\'s lab sheet.',
+          style: TextStyle(color: MC.muted),
         ),
       );
     }
 
-    // Lookup: testLower -> dayKey -> latest entry for that day
     final cellMap = <String, Map<String, _LabEntry>>{};
     final recordedTests = <String>[];
     final seenLower = <String>{};
     for (final e in entries) {
       final lower = e.test.toLowerCase();
       cellMap.putIfAbsent(lower, () => {})[e.dayKey] = e;
-      if (seenLower.add(lower)) {
-        recordedTests.add(e.test);
-      }
+      if (seenLower.add(lower)) recordedTests.add(e.test);
     }
 
     final displayTests = <String>[];
@@ -662,7 +706,7 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                     InkWell(
                       onTap: widget.readOnly
                           ? null
-                          : () => _openDaySheetDialog(initialDayKey: day),
+                          : () => _openDaySheet(initialDayKey: day),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 6),
@@ -723,7 +767,7 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                         return InkWell(
                           onTap: widget.readOnly
                               ? null
-                              : () => _editCellDialog(test, day, item),
+                              : () => _openEditCell(test, day, item),
                           child: Tooltip(
                             message: tipParts.isEmpty
                                 ? (widget.readOnly ? '' : 'Tap to enter $test')
@@ -814,7 +858,7 @@ class _LabSheetSectionState extends State<LabSheetSection> {
               ),
               if (!widget.readOnly && day != 'Undated')
                 TextButton(
-                  onPressed: () => _openDaySheetDialog(initialDayKey: day),
+                  onPressed: () => _openDaySheet(initialDayKey: day),
                   child: const Text('Edit day'),
                 ),
             ]),
@@ -836,7 +880,7 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                     dense: true,
                     onTap: widget.readOnly
                         ? null
-                        : () => _editCellDialog(e.test, day, e),
+                        : () => _openEditCell(e.test, day, e),
                     title: Row(children: [
                       Expanded(
                         child: Text(e.test,
@@ -866,12 +910,26 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                     ].join(' · ')),
                     trailing: widget.readOnly
                         ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close, size: 16),
-                            onPressed: () {
-                              final next = p.lines('labs')..removeAt(e.index);
-                              _saveLines(next);
-                            },
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Edit lab',
+                                icon: const Icon(Icons.edit_outlined, size: 17),
+                                onPressed: () =>
+                                    _openEditCell(e.test, day, e),
+                              ),
+                              IconButton(
+                                tooltip: 'Delete lab',
+                                icon: const Icon(Icons.delete_outline,
+                                    size: 17, color: Colors.red),
+                                onPressed: () {
+                                  final next = p.lines('labs')
+                                    ..removeAt(e.index);
+                                  _saveLines(next);
+                                },
+                              ),
+                            ],
                           ),
                   );
                 }),
@@ -889,7 +947,8 @@ class _LabSheetSectionState extends State<LabSheetSection> {
       builder: (context, _) {
         final entries = _parseEntries();
         final labsMeta = p.meta['labs'];
-        final hasUnread = appState.hasUnreadInKeys(p.id, p.meta, const ['labs']);
+        final hasUnread =
+            appState.hasUnreadInKeys(p.id, p.meta, const ['labs']);
         return SectionCard(
           title: 'Lab Sheet (by Day)',
           trailing: SegmentedButton<bool>(
@@ -935,22 +994,31 @@ class _LabSheetSectionState extends State<LabSheetSection> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (!widget.readOnly)
                   FilledButton.icon(
-                    onPressed: () => _openDaySheetDialog(),
+                    onPressed: () => _activePanel == _LabPanel.daySheet
+                        ? setState(() => _activePanel = _LabPanel.none)
+                        : _openDaySheet(),
                     icon: const Icon(Icons.edit_calendar_outlined, size: 17),
                     label: const Text('Add Day Labs'),
                   ),
                 if (!widget.readOnly)
                   OutlinedButton.icon(
-                    onPressed: _addSingleLab,
+                    onPressed: () => _activePanel == _LabPanel.singleLab
+                        ? setState(() => _activePanel = _LabPanel.none)
+                        : _openSingleLab(),
                     icon: const Icon(Icons.add, size: 17),
                     label: const Text('Single Lab'),
                   ),
                 OutlinedButton.icon(
-                  onPressed: _manageLabNamesDialog,
+                  onPressed: _openManageNames,
                   icon: const Icon(Icons.science_outlined, size: 17),
                   label: Text('Lab Names (${appState.labNames.length})'),
                 ),
               ]),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: _buildInlinePanel(),
+              ),
               const SizedBox(height: 12),
               _sheetView
                   ? _buildSheetMatrix(entries)

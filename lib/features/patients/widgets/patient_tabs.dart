@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/clinical/clinical_alerts.dart';
 import '../../../core/theme/medicus_theme.dart';
@@ -8,13 +7,12 @@ import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
 import 'clinical_calculators_tab.dart';
+import 'inline_record_sections.dart';
 import 'isbar_handover_tab.dart';
 import 'lab_sheet_section.dart';
 import 'patient_common.dart';
 import 'patient_print_exporter.dart';
 
-String _formatStamp(DateTime dt) =>
-    '${dt.day.toString().padLeft(2, "0")}/${dt.month.toString().padLeft(2, "0")}/${dt.year} ${dt.hour.toString().padLeft(2, "0")}:${dt.minute.toString().padLeft(2, "0")}';
 
 DateTime? _tryDate(String value) {
   final raw = value.trim();
@@ -71,8 +69,6 @@ class PatientTabBody extends StatelessWidget {
 
   void _flush() => patientStore.flushPatient(p.id);
 
-  void _saveRecords(String key, List<Map<String, dynamic>> values) =>
-      _updateImmediate(key, jsonEncode(values));
 
   Widget _txt(String s) => Text(
         s.isEmpty ? 'No data yet' : s,
@@ -188,8 +184,34 @@ class PatientTabBody extends StatelessWidget {
     );
   }
 
-  Future<String?> _askText(BuildContext context, String title) async {
-    final c = TextEditingController();
+  Widget _editDeleteButtons({
+    required VoidCallback onEdit,
+    required VoidCallback onDelete,
+    Widget? extra,
+    String editTooltip = 'Edit',
+    String deleteTooltip = 'Delete',
+  }) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?extra,
+          IconButton(
+            tooltip: editTooltip,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            onPressed: onEdit,
+          ),
+          IconButton(
+            tooltip: deleteTooltip,
+            icon: const Icon(Icons.delete_outline,
+                size: 18, color: Colors.red),
+            onPressed: onDelete,
+          ),
+        ],
+      );
+
+  Future<String?> _askText(BuildContext context, String title,
+      {String initial = '', String confirmLabel = 'Add'}) async {
+    final c = TextEditingController(text: initial);
     final res = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
@@ -202,7 +224,7 @@ class PatientTabBody extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, c.text.trim()),
-            child: const Text('Add'),
+            child: Text(confirmLabel),
           ),
         ],
       ),
@@ -223,9 +245,21 @@ class PatientTabBody extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(child: Text(items[i])),
             if (!readOnly)
-              IconButton(
-                icon: const Icon(Icons.close, size: 16),
-                onPressed: () {
+              _editDeleteButtons(
+                onEdit: () async {
+                  final v = await _askText(
+                    context,
+                    'Edit $title',
+                    initial: items[i],
+                    confirmLabel: 'Save',
+                  );
+                  if (v != null && v.isNotEmpty) {
+                    final next = List<String>.from(items);
+                    next[i] = v;
+                    _updateImmediate(key, next.join('\n'));
+                  }
+                },
+                onDelete: () {
                   final next = List<String>.from(items)..removeAt(i);
                   _updateImmediate(key, next.join('\n'));
                 },
@@ -464,238 +498,6 @@ class PatientTabBody extends StatelessWidget {
     }
   }
 
-  static const _commonMeds = [
-    'Ampicillin',
-    'Gentamicin',
-    'Cefotaxime',
-    'Vancomycin',
-    'Meropenem',
-    'Caffeine',
-    'Dopamine',
-    'Dobutamine',
-    'Furosemide',
-  ];
-
-  // ================= Medications =================
-  Future<void> _upsertMedication(
-    BuildContext context, {
-    int? editIndex,
-  }) async {
-    final existingList = p.records('med_records');
-    final existing =
-        (editIndex != null && editIndex < existingList.length)
-            ? existingList[editIndex]
-            : null;
-
-    String category =
-        (existing?['category'] ?? 'Medication IV').toString();
-    final name = TextEditingController(
-      text: (existing?['name'] ?? '').toString(),
-    );
-    final start = TextEditingController(
-      text: (existing?['start'] ?? formatIsoDate(DateTime.now())).toString(),
-    );
-    final stop = TextEditingController(
-      text: (existing?['stop'] ?? '').toString(),
-    );
-    final notes = TextEditingController(
-      text: (existing?['notes'] ?? '').toString(),
-    );
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(existing == null ? 'Add medication' : 'Edit medication'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (existing == null) ...[
-                  Wrap(spacing: 6, runSpacing: 4, children: [
-                    for (final m in _commonMeds)
-                      ActionChip(
-                        label: Text(m, style: const TextStyle(fontSize: 11.5)),
-                        onPressed: () => name.text = m,
-                      ),
-                  ]),
-                  const SizedBox(height: 10),
-                ],
-                DropdownButtonFormField<String>(
-                  initialValue: const [
-                    'Medication IV',
-                    'Medication Oral',
-                    'Nebulizer',
-                    'Infusion',
-                  ].contains(category)
-                      ? category
-                      : 'Medication IV',
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: const [
-                    'Medication IV',
-                    'Medication Oral',
-                    'Nebulizer',
-                    'Infusion',
-                  ]
-                      .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) category = v;
-                  },
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: name,
-                  decoration:
-                      const InputDecoration(labelText: 'Medication name'),
-                ),
-                const SizedBox(height: 8),
-                DatePickerTextField(
-                  controller: start,
-                  label: 'Start date (YYYY-MM-DD)',
-                  isoDateOnly: true,
-                ),
-                const SizedBox(height: 8),
-                DatePickerTextField(
-                  controller: stop,
-                  label: 'Stop date (blank if ongoing)',
-                  isoDateOnly: true,
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: notes,
-                  decoration: const InputDecoration(labelText: 'Dose / notes'),
-                  minLines: 2,
-                  maxLines: 3,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final nameVal = name.text.trim();
-    final startVal = start.text.trim();
-    final stopVal = stop.text.trim();
-    final notesVal = notes.text.trim();
-    name.dispose();
-    start.dispose();
-    stop.dispose();
-    notes.dispose();
-    if (ok == true && nameVal.isNotEmpty && startVal.isNotEmpty) {
-      final items = p.records('med_records');
-      final record = {
-        'category': category,
-        'name': nameVal,
-        'start': startVal,
-        'stop': stopVal,
-        'notes': notesVal,
-        'createdAt':
-            existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
-      };
-      if (editIndex != null && editIndex < items.length) {
-        items[editIndex] = record;
-      } else {
-        items.add(record);
-      }
-      _saveRecords('med_records', items);
-    }
-  }
-
-  Widget _medicationTab(BuildContext context) {
-    final items = p.records('med_records');
-    return Column(children: [
-      SectionCard(
-        title: 'Medication Records',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (items.isEmpty) _txt(''),
-          for (var i = items.length - 1; i >= 0; i--)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  onTap: readOnly
-                      ? null
-                      : () => _upsertMedication(context, editIndex: i),
-                  title: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('${items[i]['name'] ?? ''}'),
-                      if (isLongDurationOngoingMed(items[i]))
-                        const StatusChip(
-                          '≥7d · Review duration',
-                          Color(0xFFE8A317),
-                          icon: Icons.schedule,
-                        ),
-                    ],
-                  ),
-                  subtitle: Text(
-                    '${items[i]['category'] ?? ''} · Start: ${items[i]['start'] ?? '-'} · Stop: ${(items[i]['stop'] ?? '').toString().isEmpty ? 'Ongoing' : items[i]['stop']}\n${medicationDuration(items[i])}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\n${items[i]['notes']}'}',
-                  ),
-                  isThreeLine: true,
-                  trailing: readOnly
-                      ? null
-                      : PopupMenuButton<String>(
-                          onSelected: (v) {
-                            final next = p.records('med_records');
-                            if (i >= next.length) return;
-                            if (v == 'complete') {
-                              next[i]['stop'] =
-                                  DateTime.now().toString().substring(0, 10);
-                              _saveRecords('med_records', next);
-                            } else if (v == 'delete') {
-                              next.removeAt(i);
-                              _saveRecords('med_records', next);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            if ((items[i]['stop'] ?? '').toString().isEmpty)
-                              const PopupMenuItem(
-                                value: 'complete',
-                                child: Text('Mark completed'),
-                              ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete'),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          if (!readOnly)
-            TextButton.icon(
-              onPressed: () => _upsertMedication(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Add medication'),
-            ),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      if (p.lines('meds').isNotEmpty)
-        _listCard(context, 'Previous medication notes', 'meds'),
-      if (p.g('abx').trim().isNotEmpty)
-        SectionCard(
-          title: 'Previous antibiotic notes',
-          child: _field('abx', 'Legacy notes', lines: 3),
-        ),
-    ]);
-  }
-
   // ================= Ventilation =================
   Widget _ventTab() {
     final type = p.g('vent_type');
@@ -742,166 +544,6 @@ class PatientTabBody extends StatelessWidget {
     );
   }
 
-  static const _commonConnections = [
-    'UVC',
-    'UAC',
-    'PICC',
-    'ETT',
-    'NGT / Ryle',
-    'Peripheral IV',
-    'Chest Tube',
-    'Foley Catheter',
-  ];
-
-  // ================= Connections =================
-  Future<void> _upsertConnection(
-    BuildContext context, {
-    int? editIndex,
-  }) async {
-    final existingList = p.records('connections');
-    final existing =
-        (editIndex != null && editIndex < existingList.length)
-            ? existingList[editIndex]
-            : null;
-
-    final type = TextEditingController(
-      text: (existing?['type'] ?? '').toString(),
-    );
-    final size = TextEditingController(
-      text: (existing?['size'] ?? '').toString(),
-    );
-    final secured = TextEditingController(
-      text: (existing?['secured'] ?? '').toString(),
-    );
-    final date = TextEditingController(
-      text: (existing?['date'] ?? formatShortDate(DateTime.now())).toString(),
-    );
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(existing == null
-            ? 'Add connection / line'
-            : 'Edit connection / line'),
-        content: SizedBox(
-          width: 400,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (existing == null) ...[
-                  Wrap(spacing: 6, runSpacing: 4, children: [
-                    for (final c in _commonConnections)
-                      ActionChip(
-                        label: Text(c, style: const TextStyle(fontSize: 11.5)),
-                        onPressed: () => type.text = c,
-                      ),
-                  ]),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: type,
-                  decoration: const InputDecoration(
-                      labelText: 'Connection type (any type)'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                    controller: size,
-                    decoration: const InputDecoration(labelText: 'Size')),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: secured,
-                  decoration:
-                      const InputDecoration(labelText: 'Secured / fixed at'),
-                ),
-                const SizedBox(height: 8),
-                DatePickerTextField(
-                  controller: date,
-                  label: 'Insertion date',
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final typeVal = type.text.trim();
-    final sizeVal = size.text.trim();
-    final secVal = secured.text.trim();
-    final dateVal = date.text.trim();
-    type.dispose();
-    size.dispose();
-    secured.dispose();
-    date.dispose();
-    if (ok == true && typeVal.isNotEmpty) {
-      final items = p.records('connections');
-      final record = {
-        'type': typeVal,
-        'size': sizeVal,
-        'secured': secVal,
-        'date': dateVal,
-        'createdAt':
-            existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
-      };
-      if (editIndex != null && editIndex < items.length) {
-        items[editIndex] = record;
-      } else {
-        items.add(record);
-      }
-      _saveRecords('connections', items);
-    }
-  }
-
-  Widget _connectionTab(BuildContext context) {
-    final items = p.records('connections');
-    return SectionCard(
-      title: 'Connections / Lines',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = 0; i < items.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                onTap: readOnly
-                    ? null
-                    : () => _upsertConnection(context, editIndex: i),
-                title: Text((items[i]['type'] ?? '').toString()),
-                subtitle: Text(
-                  'Size: ${items[i]['size'] ?? '-'}   |   Secured at: ${items[i]['secured'] ?? '-'}   |   Insertion date: ${items[i]['date'] ?? '-'}',
-                ),
-                trailing: readOnly
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          final next = p.records('connections')..removeAt(i);
-                          _saveRecords('connections', next);
-                        },
-                      ),
-              ),
-            ),
-          ),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _upsertConnection(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add connection'),
-          ),
-      ]),
-    );
-  }
-
   // ================= Feeding =================
   Widget _feedTab() => SectionCard(
         title: 'Feeding',
@@ -944,373 +586,6 @@ class PatientTabBody extends StatelessWidget {
           _field('feed_notes', 'Notes', lines: 3),
         ]),
       );
-
-  // ================= Imaging =================
-  Future<void> _addImaging(BuildContext context) async {
-    String kind = 'Echo';
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
-    final result = TextEditingController();
-    final notes = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Add imaging'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: kind,
-              decoration: const InputDecoration(labelText: 'Study'),
-              items: const [
-                'Echo',
-                'Transfontanelle',
-                'Renal',
-                'CT',
-                'Ultrasound',
-                'Other',
-              ]
-                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) kind = v;
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: date,
-              decoration: const InputDecoration(labelText: 'Date / time'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: result,
-              decoration: const InputDecoration(labelText: 'Findings / result'),
-              minLines: 2,
-              maxLines: 4,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: notes,
-              decoration: const InputDecoration(labelText: 'Notes'),
-              minLines: 2,
-              maxLines: 3,
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final dateVal = date.text.trim();
-    final resVal = result.text.trim();
-    final notesVal = notes.text.trim();
-    date.dispose();
-    result.dispose();
-    notes.dispose();
-    if (ok == true && (resVal.isNotEmpty || kind.isNotEmpty)) {
-      final items = p.records('imaging_records')
-        ..add({
-          'type': kind,
-          'date': dateVal,
-          'result': resVal,
-          'notes': notesVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
-      _saveRecords('imaging_records', items);
-    }
-  }
-
-  Widget _imagingTab(BuildContext context) {
-    final items = p.records('imaging_records');
-    return SectionCard(
-      title: 'Imaging',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = items.length - 1; i >= 0; i--)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                title: Text('${items[i]['type'] ?? 'Study'}'),
-                subtitle: Text(
-                  '${items[i]['date'] ?? ''}\n${items[i]['result'] ?? ''}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${items[i]['notes']}'}',
-                ),
-                isThreeLine: true,
-                trailing: readOnly
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          final next = p.records('imaging_records')..removeAt(i);
-                          _saveRecords('imaging_records', next);
-                        },
-                      ),
-              ),
-            ),
-          ),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _addImaging(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add imaging study'),
-          ),
-        if (p.g('imaging').trim().isNotEmpty) ...[
-          const Divider(),
-          const Text('Previous notes',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-          _field('imaging', 'Legacy imaging notes', lines: 4),
-        ],
-      ]),
-    );
-  }
-
-  // ================= Cultures =================
-  Future<void> _addCulture(BuildContext context) async {
-    String type = 'Blood';
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
-    final result = TextEditingController();
-    final notes = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Add culture'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: type,
-              decoration: const InputDecoration(labelText: 'Culture type'),
-              items: const [
-                'Blood',
-                'Urine',
-                'CSF',
-                'Tracheal aspirate',
-                'Other',
-              ]
-                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) type = v;
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: date,
-              decoration:
-                  const InputDecoration(labelText: 'Collection date / time'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: result,
-              decoration: const InputDecoration(labelText: 'Result'),
-              minLines: 2,
-              maxLines: 4,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: notes,
-              decoration: const InputDecoration(labelText: 'Notes'),
-              minLines: 2,
-              maxLines: 3,
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final dateVal = date.text.trim();
-    final resVal = result.text.trim();
-    final notesVal = notes.text.trim();
-    date.dispose();
-    result.dispose();
-    notes.dispose();
-    if (ok == true) {
-      final items = p.records('cultures')
-        ..add({
-          'type': type,
-          'date': dateVal,
-          'result': resVal,
-          'notes': notesVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
-      _saveRecords('cultures', items);
-    }
-  }
-
-  Widget _cultureTab(BuildContext context) {
-    final items = p.records('cultures');
-    return SectionCard(
-      title: 'Cultures',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = items.length - 1; i >= 0; i--)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                title: Text('${items[i]['type'] ?? 'Culture'} culture'),
-                subtitle: Text(
-                  '${items[i]['date'] ?? ''}\n${items[i]['result'] ?? 'Pending'}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${items[i]['notes']}'}',
-                ),
-                isThreeLine: true,
-                trailing: readOnly
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          final next = p.records('cultures')..removeAt(i);
-                          _saveRecords('cultures', next);
-                        },
-                      ),
-              ),
-            ),
-          ),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _addCulture(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add culture'),
-          ),
-        if (p.g('abx').trim().isNotEmpty) ...[
-          const Divider(),
-          const Text('Previous antibiotic / culture notes',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-          _field('abx', 'Legacy notes', lines: 3),
-        ],
-      ]),
-    );
-  }
-
-  // ================= Blood Products =================
-  Future<void> _addBloodProduct(BuildContext context) async {
-    String type = 'PRBCs';
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
-    final volume = TextEditingController();
-    final notes = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Add blood product'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: type,
-              decoration: const InputDecoration(labelText: 'Product'),
-              items: const ['PRBCs', 'FFP', 'Platelets', 'Other']
-                  .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) type = v;
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: date,
-              decoration: const InputDecoration(labelText: 'Date / time'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: volume,
-              decoration: const InputDecoration(labelText: 'Volume (ml)'),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: notes,
-              decoration: const InputDecoration(labelText: 'Notes'),
-              minLines: 2,
-              maxLines: 3,
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final dateVal = date.text.trim();
-    final volVal = volume.text.trim();
-    final notesVal = notes.text.trim();
-    date.dispose();
-    volume.dispose();
-    notes.dispose();
-    if (ok == true) {
-      final items = p.records('blood_products')
-        ..add({
-          'type': type,
-          'date': dateVal,
-          'volume': volVal,
-          'notes': notesVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
-      _saveRecords('blood_products', items);
-    }
-  }
-
-  Widget _bloodProductsTab(BuildContext context) {
-    final items = p.records('blood_products');
-    return SectionCard(
-      title: 'Blood Products',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = items.length - 1; i >= 0; i--)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                title: Text(
-                    '${items[i]['type'] ?? 'Product'} — ${items[i]['volume'] ?? '-'} ml'),
-                subtitle: Text(
-                  '${items[i]['date'] ?? ''}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\n${items[i]['notes']}'}',
-                ),
-                trailing: readOnly
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          final next = p.records('blood_products')..removeAt(i);
-                          _saveRecords('blood_products', next);
-                        },
-                      ),
-              ),
-            ),
-          ),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _addBloodProduct(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add blood product'),
-          ),
-      ]),
-    );
-  }
 
   // ================= Timeline =================
   Widget _timelineTab(BuildContext context) {
@@ -1384,332 +659,6 @@ class PatientTabBody extends StatelessWidget {
             leading: const Icon(Icons.circle, size: 9, color: MC.blue),
             title: Text(e['label'] as String),
             subtitle: Text('${e['date']}\n${e['detail']}'),
-          ),
-      ]),
-    );
-  }
-
-  // ================= Events =================
-  Future<void> _addEvent(BuildContext context) async {
-    final event = TextEditingController();
-    final date = TextEditingController(
-      text: DateTime.now().toString().substring(0, 16),
-    );
-    final action = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Add event'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: event,
-              decoration:
-                  const InputDecoration(labelText: 'Event / observation'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: date,
-              decoration: const InputDecoration(labelText: 'Date / time'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: action,
-              decoration: const InputDecoration(labelText: 'Action taken'),
-              maxLines: 2,
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    final eventVal = event.text.trim();
-    final dateVal = date.text.trim();
-    final actionVal = action.text.trim();
-    event.dispose();
-    date.dispose();
-    action.dispose();
-    if (ok == true && eventVal.isNotEmpty) {
-      final items = p.records('events')
-        ..add({
-          'event': eventVal,
-          'date': dateVal,
-          'action': actionVal,
-          'createdAt': DateTime.now().millisecondsSinceEpoch,
-        });
-      _saveRecords('events', items);
-    }
-  }
-
-  Widget _eventTab(BuildContext context) {
-    final items = p.records('events');
-    return SectionCard(
-      title: 'Events',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = items.length - 1; i >= 0; i--)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                title: Text((items[i]['event'] ?? '').toString()),
-                subtitle: Text(
-                  '${items[i]['date'] ?? ''}\nAction: ${items[i]['action'] ?? '-'}',
-                ),
-                isThreeLine: true,
-                trailing: readOnly
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          final next = p.records('events')..removeAt(i);
-                          _saveRecords('events', next);
-                        },
-                      ),
-              ),
-            ),
-          ),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _addEvent(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add event'),
-          ),
-      ]),
-    );
-  }
-
-  // ================= Follow Up (with Due Time & Reminder Support) =================
-  Future<void> _addFollowUp(BuildContext context) async {
-    final note = TextEditingController();
-    DateTime? dueDateTime;
-    int remindBeforeMin = 30;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: const Text('Add follow-up'),
-          content: SizedBox(
-            width: 400,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: note,
-                    autofocus: true,
-                    minLines: 3,
-                    maxLines: 6,
-                    decoration: const InputDecoration(
-                      labelText: 'Follow-up note',
-                      hintText: 'Write the patient follow-up...',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final now = DateTime.now();
-                          final pickedDate = await showDatePicker(
-                            context: d,
-                            initialDate: dueDateTime ?? now,
-                            firstDate: now.subtract(const Duration(days: 1)),
-                            lastDate: now.add(const Duration(days: 365)),
-                          );
-                          if (pickedDate == null || !d.mounted) return;
-                          final pickedTime = await showTimePicker(
-                            context: d,
-                            initialTime: dueDateTime != null
-                                ? TimeOfDay.fromDateTime(dueDateTime!)
-                                : TimeOfDay.fromDateTime(
-                                    now.add(const Duration(hours: 1)),
-                                  ),
-                          );
-                          if (pickedTime == null) return;
-                          setD(() {
-                            dueDateTime = DateTime(
-                              pickedDate.year,
-                              pickedDate.month,
-                              pickedDate.day,
-                              pickedTime.hour,
-                              pickedTime.minute,
-                            );
-                          });
-                        },
-                        icon: const Icon(Icons.alarm_add_outlined, size: 18),
-                        label: Text(
-                          dueDateTime == null
-                              ? 'Set reminder time (optional)'
-                              : 'Due: ${_formatStamp(dueDateTime!)}',
-                        ),
-                      ),
-                    ),
-                    if (dueDateTime != null)
-                      IconButton(
-                        tooltip: 'Clear reminder',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => setD(() => dueDateTime = null),
-                      ),
-                  ]),
-                  if (dueDateTime != null) ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<int>(
-                      initialValue: remindBeforeMin,
-                      decoration:
-                          const InputDecoration(labelText: 'Remind before'),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text('At due time')),
-                        DropdownMenuItem(
-                            value: 15, child: Text('15 minutes before')),
-                        DropdownMenuItem(
-                            value: 30, child: Text('30 minutes before')),
-                        DropdownMenuItem(
-                            value: 60, child: Text('1 hour before')),
-                        DropdownMenuItem(
-                            value: -1, child: Text('No notification')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setD(() => remindBeforeMin = v);
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final noteVal = note.text.trim();
-    note.dispose();
-    if (ok == true && noteVal.isNotEmpty) {
-      final now = DateTime.now();
-      final item = <String, dynamic>{
-        'id': 'fu_${now.millisecondsSinceEpoch}',
-        'note': noteVal,
-        'timestamp': _formatStamp(now),
-        'createdAt': now.millisecondsSinceEpoch,
-        'by': appState.currentUserName,
-        'done': false,
-        if (dueDateTime != null) 'dueAtMs': dueDateTime!.millisecondsSinceEpoch,
-        if (dueDateTime != null) 'remindBeforeMin': remindBeforeMin,
-      };
-      final items = p.records('follow_ups')..add(item);
-      _saveRecords('follow_ups', items);
-    }
-  }
-
-  Widget _followUpTab(BuildContext context) {
-    final items = p.records('follow_ups');
-    // Sort newest first while keeping index mapping cleanly by storing sorted list on save.
-    items.sort(
-      (a, b) =>
-          ((b['createdAt'] ?? 0) as num).compareTo((a['createdAt'] ?? 0) as num),
-    );
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-    return SectionCard(
-      title: 'Follow Up',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (items.isEmpty) _txt(''),
-        for (var i = 0; i < items.length; i++)
-          Builder(builder: (_) {
-            final item = items[i];
-            final done = item['done'] == true;
-            final dueRaw = item['dueAtMs'];
-            final dueAtMs = dueRaw is num ? dueRaw.toInt() : null;
-            final overdue = !done && dueAtMs != null && nowMs >= dueAtMs;
-            final by = (item['by'] ?? '').toString().trim();
-
-            final subtitleParts = <String>[
-              if ((item['timestamp'] ?? '').toString().isNotEmpty)
-                (item['timestamp'] ?? '').toString(),
-              if (by.isNotEmpty) 'by $by',
-              if (dueAtMs != null)
-                'Due: ${_formatStamp(DateTime.fromMillisecondsSinceEpoch(dueAtMs))}',
-            ];
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  leading: Checkbox(
-                    value: done,
-                    onChanged: readOnly
-                        ? null
-                        : (checked) {
-                            items[i]['done'] = checked == true;
-                            _saveRecords('follow_ups', items);
-                          },
-                  ),
-                  title: Text(
-                    (item['note'] ?? '').toString(),
-                    style: TextStyle(
-                      decoration: done ? TextDecoration.lineThrough : null,
-                      color: done ? MC.mutedOf(context) : null,
-                      fontWeight: overdue ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (subtitleParts.isNotEmpty)
-                        Text(
-                          subtitleParts.join(' · '),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      if (overdue)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 2),
-                          child: StatusChip(
-                            'Overdue',
-                            Color(0xFFD64545),
-                            icon: Icons.warning_amber_rounded,
-                          ),
-                        ),
-                    ],
-                  ),
-                  trailing: readOnly
-                      ? null
-                      : IconButton(
-                          tooltip: 'Delete follow-up',
-                          icon: const Icon(Icons.close, color: Colors.red),
-                          onPressed: () {
-                            items.removeAt(i);
-                            _saveRecords('follow_ups', items);
-                          },
-                        ),
-                ),
-              ),
-            );
-          }),
-        if (!readOnly)
-          TextButton.icon(
-            onPressed: () => _addFollowUp(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Add follow-up'),
           ),
       ]),
     );
@@ -1897,6 +846,23 @@ class PatientTabBody extends StatelessWidget {
             _txt('${p.records('cultures').length} cultures')),
         _openCard(context, 'Blood Products', 6,
             _txt('${p.records('blood_products').length} records')),
+        _openCard(
+          context,
+          'To Do',
+          17,
+          Builder(builder: (_) {
+            final pending = p
+                .records('todos')
+                .where((t) => t['done'] != true)
+                .toList();
+            if (pending.isEmpty) return _txt('No pending To Do tasks');
+            return _bullets([
+              for (final t in pending.take(4))
+                '${(t['priority'] ?? 'Normal') == 'Normal' ? '' : '[${t['priority']}] '}${t['task'] ?? ''}',
+              if (pending.length > 4) '...and ${pending.length - 4} more',
+            ]);
+          }),
+        ),
         _openCard(context, 'Patient Timeline', 7,
             _txt('View chronological patient events')),
       ], maxCols: 2),
@@ -1940,18 +906,60 @@ class PatientTabBody extends StatelessWidget {
             ),
           ),
         ]),
-      4 => _imagingTab(context),
-      5 => _cultureTab(context),
-      6 => _bloodProductsTab(context),
+      4 => InlineImagingSection(
+          patient: p,
+          readOnly: readOnly,
+          legacyNotes: p.g('imaging').trim().isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Divider(),
+                    const Text('Previous notes',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    _field('imaging', 'Legacy imaging notes', lines: 4),
+                  ],
+                ),
+        ),
+      5 => InlineCultureSection(
+          patient: p,
+          readOnly: readOnly,
+          legacyNotes: p.g('abx').trim().isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Divider(),
+                    const Text('Previous antibiotic / culture notes',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    _field('abx', 'Legacy notes', lines: 3),
+                  ],
+                ),
+        ),
+      6 => InlineBloodProductSection(patient: p, readOnly: readOnly),
       7 => _timelineTab(context),
-      8 => _medicationTab(context),
+      8 => Column(children: [
+          InlineMedicationSection(patient: p, readOnly: readOnly),
+          if (p.lines('meds').isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _listCard(context, 'Previous medication notes', 'meds'),
+          ],
+          if (p.g('abx').trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SectionCard(
+              title: 'Previous antibiotic notes',
+              child: _field('abx', 'Legacy notes', lines: 3),
+            ),
+          ],
+        ]),
       9 => _ventTab(),
-      10 => _connectionTab(context),
+      10 => InlineConnectionSection(patient: p, readOnly: readOnly),
       11 => _feedTab(),
-      12 => _eventTab(context),
-      13 => _followUpTab(context),
+      12 => InlineEventSection(patient: p, readOnly: readOnly),
+      13 => InlineFollowUpSection(patient: p, readOnly: readOnly),
       14 => IsbarHandoverTab(patient: p, readOnly: readOnly),
       15 => ClinicalCalculatorsTab(patient: p, readOnly: readOnly),
+      17 => InlineToDoSection(patient: p, readOnly: readOnly),
       _ => _ExportPrintCard(patient: p),
     };
   }
