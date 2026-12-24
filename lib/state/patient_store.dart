@@ -671,6 +671,12 @@ class PatientStore extends ChangeNotifier {
           {
             'id': p.id,
             'name': p.g('name').isEmpty ? 'Patient' : p.g('name'),
+            'archived': p.isArchived,
+            'weightDates': [
+              for (final w in p.weightLog)
+                if ((w['date'] ?? '').toString().isNotEmpty)
+                  (w['date'] ?? '').toString(),
+            ],
             'followUps': p.followUps,
           },
     ];

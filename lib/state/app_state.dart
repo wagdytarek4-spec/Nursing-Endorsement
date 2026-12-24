@@ -28,10 +28,32 @@ enum AppThemePreference {
   }
 }
 
+enum AppColorTheme {
+  emerald('emerald', 'Emerald green'),
+  ocean('ocean', 'Ocean blue'),
+  violet('violet', 'Royal violet');
+
+  final String key;
+  final String label;
+  const AppColorTheme(this.key, this.label);
+
+  static AppColorTheme fromString(String? raw) {
+    final clean = (raw ?? '').trim().toLowerCase();
+    for (final v in AppColorTheme.values) {
+      if (v.key == clean) return v;
+    }
+    return AppColorTheme.violet;
+  }
+}
+
 class AppState extends ChangeNotifier {
   static const defaultDeptId = defaultDepartmentId;
   static const defaultDeptName = 'NICU';
   static const _themePrefKey = 'app_theme_preference';
+  static const _colorThemePrefKey = 'app_color_theme';
+  static const _notifEnabledKey = 'pref_notifications_enabled';
+  static const _soundsEnabledKey = 'pref_sounds_enabled';
+  static const _kindWordsKey = 'pref_kind_words_enabled';
   static const List<String> defaultLabNames = [
     'Hb',
     'HCT',
@@ -60,7 +82,16 @@ class AppState extends ChangeNotifier {
   List<String> _allowedDeptIds = const [defaultDeptId];
   final ValueNotifier<AppThemePreference> themeNotifier =
       ValueNotifier<AppThemePreference>(AppThemePreference.light);
+  final ValueNotifier<AppColorTheme> colorThemeNotifier =
+      ValueNotifier<AppColorTheme>(AppColorTheme.violet);
   AppThemePreference get themePreference => themeNotifier.value;
+  AppColorTheme get colorTheme => colorThemeNotifier.value;
+
+  bool notificationsEnabled = true;
+  bool soundsEnabled = true;
+  bool kindWordsEnabled = true;
+  String _lastDayKey = '';
+  Timer? _midnightTimer;
   bool isOnline = web_platform.isBrowserOnline();
   String selectedDeptId = defaultDeptId;
   String _currentPageLabel = 'Patients';
@@ -105,7 +136,14 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       themeNotifier.value =
           AppThemePreference.fromString(_prefs!.getString(_themePrefKey));
+      colorThemeNotifier.value =
+          AppColorTheme.fromString(_prefs!.getString(_colorThemePrefKey));
+      notificationsEnabled = _prefs!.getBool(_notifEnabledKey) ?? true;
+      soundsEnabled = _prefs!.getBool(_soundsEnabledKey) ?? true;
+      kindWordsEnabled = _prefs!.getBool(_kindWordsKey) ?? true;
     } catch (_) {}
+    _lastDayKey = _todayIso();
+    _scheduleMidnightRefresh();
     isOnline = web_platform.isBrowserOnline();
     _connectivityDisposer ??=
         web_platform.registerConnectivityListeners(_handleConnectivityChange);
@@ -131,6 +169,69 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setString(_themePrefKey, next.key);
     } catch (_) {}
+  }
+
+  Future<void> setColorTheme(AppColorTheme next) async {
+    if (colorThemeNotifier.value == next) return;
+    colorThemeNotifier.value = next;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString(_colorThemePrefKey, next.key);
+    } catch (_) {}
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    notificationsEnabled = enabled;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_notifEnabledKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setSoundsEnabled(bool enabled) async {
+    soundsEnabled = enabled;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_soundsEnabledKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setKindWordsEnabled(bool enabled) async {
+    kindWordsEnabled = enabled;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_kindWordsKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<void> sendTestNotification() async {
+    await web_platform.showBrowserNotification(
+      title: 'Nursing Endorsement · Test',
+      body: 'Notifications are working! Daily weight reminder fires at 11:00 AM.',
+      tag: 'test_notif_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  String _todayIso([DateTime? dt]) {
+    final d = dt ?? DateTime.now();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1, 0, 0, 5);
+    final wait = nextMidnight.difference(now);
+    _midnightTimer = Timer(wait, () {
+      _lastDayKey = _todayIso();
+      notifyListeners();
+      _evaluateFollowUpReminders();
+      _scheduleMidnightRefresh();
+    });
   }
 
   Future<void> toggleDarkMode() async {
@@ -592,6 +693,7 @@ class AppState extends ChangeNotifier {
     await _presenceSub?.cancel();
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();
+    _midnightTimer?.cancel();
     _unloadDisposer?.call();
     _unloadDisposer = null;
   }
@@ -918,18 +1020,73 @@ class AppState extends ChangeNotifier {
   }
 
   void _evaluateFollowUpReminders() {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final nowDt = DateTime.now();
+    final todayKey = _todayIso(nowDt);
+    if (_lastDayKey != todayKey) {
+      _lastDayKey = todayKey;
+      // Day crossed midnight — refresh UI so every baby's age increments automatically.
+      notifyListeners();
+    }
+
+    final now = nowDt.millisecondsSinceEpoch;
     final currentAlerts = computeActiveAlerts(
       _latestPatientsSnapshot,
       nowMs: now,
       dismissedIds: _dismissedAlertIds,
     );
 
-    for (final alert in currentAlerts) {
-      if (!_notifiedAlertIds.contains(alert.id)) {
-        _notifiedAlertIds.add(alert.id);
-        _saveLocalNotified();
-        _fireBrowserNotification(alert);
+    // Daily 11:00 AM weight check reminder for active patients missing today's weight.
+    if (nowDt.hour >= 11) {
+      final missingWeightNames = <String>[];
+      String firstMissingId = '';
+      for (final p in _latestPatientsSnapshot) {
+        if (p['archived'] == true) continue;
+        final loggedDates = (p['weightDates'] as List?) ?? const [];
+        if (!loggedDates.contains(todayKey)) {
+          missingWeightNames.add((p['name'] ?? 'Baby').toString());
+          if (firstMissingId.isEmpty) {
+            firstMissingId = (p['id'] ?? '').toString();
+          }
+        }
+      }
+      if (missingWeightNames.isNotEmpty) {
+        final alertId = 'daily_weight_$todayKey';
+        if (!_dismissedAlertIds.contains(alertId)) {
+          currentAlerts.insert(
+            0,
+            FollowUpAlert(
+              id: alertId,
+              patientId: firstMissingId,
+              patientName: 'Daily Weight (11:00 AM)',
+              note:
+                  '${missingWeightNames.length} baby(s) need today\'s weight: ${missingWeightNames.take(4).join(', ')}${missingWeightNames.length > 4 ? '...' : ''}',
+              dueAtMs: DateTime(nowDt.year, nowDt.month, nowDt.day, 11, 0)
+                  .millisecondsSinceEpoch,
+              remindBeforeMin: 0,
+              createdBy: 'Auto reminder',
+            ),
+          );
+        }
+        if (notificationsEnabled && !_notifiedAlertIds.contains(alertId)) {
+          _notifiedAlertIds.add(alertId);
+          _saveLocalNotified();
+          web_platform.showBrowserNotification(
+            title: 'Daily Weight Reminder · 11:00 AM',
+            body:
+                '${missingWeightNames.length} case(s) need today\'s weight recorded.',
+            tag: alertId,
+          );
+        }
+      }
+    }
+
+    if (notificationsEnabled) {
+      for (final alert in currentAlerts) {
+        if (!_notifiedAlertIds.contains(alert.id)) {
+          _notifiedAlertIds.add(alert.id);
+          _saveLocalNotified();
+          _fireBrowserNotification(alert);
+        }
       }
     }
 

@@ -22,17 +22,20 @@ const _tabs = [
   ('Culture', Icons.biotech, Color(0xFF9333EA)),
   ('Blood Products', Icons.bloodtype, Color(0xFFDC2626)),
   ('Timeline', Icons.timeline, Color(0xFF475569)),
-  ('Rx', Icons.medication_outlined, Color(0xFF16A34A)),
+  ('Meds', Icons.medication_outlined, Color(0xFF16A34A)),
   ('Ventilation', Icons.air, Color(0xFF0891B2)),
   ('Connection', Icons.cable, Color(0xFF64748B)),
   ('Feeding', Icons.local_drink_outlined, Color(0xFFEA580C)),
   ('Event', Icons.event_note, Color(0xFFDB2777)),
   ('Follow Up', Icons.assignment_turned_in_outlined, Color(0xFF0D9488)),
-  ('ISBAR Shift', Icons.swap_horiz_rounded, Color(0xFF0284C7)),
+  ('Handover', Icons.swap_horiz_rounded, Color(0xFFEA580C)),
   ('Calc & I/O', Icons.calculate_outlined, Color(0xFF4F46E5)),
-  ('Export & Print', Icons.description_outlined, Color(0xFF1D4ED8)),
-  ('To Do', Icons.checklist_rounded, Color(0xFF7C3AED)),
+  ('Report', Icons.description_outlined, Color(0xFF0D9488)),
+  ('To Do', Icons.medical_services_rounded, Color(0xFF2563EB)),
 ];
+
+/// Consolidated main icon bar order matching the compact grouped layout.
+const _primaryTabOrder = [0, 1, 17, 14, 3, 4, 8, 15, 16];
 
 class PatientDetailPage extends StatefulWidget {
   final String patientId;
@@ -158,6 +161,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               _dialogDateField(p, 'admission_date', 'Admission Date'),
               _dialogField(p, 'age', 'Age', hint: 'e.g. 9d 15h'),
               _dialogField(p, 'weight', 'Weight', hint: 'e.g. 1230 g'),
+              _dialogField(p, 'birth_weight', 'Birth Weight', hint: 'e.g. 1100 g'),
               _dialogField(p, 'dx', 'Diagnosis', lines: 2),
             ]),
           ),
@@ -201,8 +205,15 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
         label: label,
         lines: lines,
         hint: hint,
-        onChanged: (v) =>
-            patientStore.updateField(p, key, v, immediate: false),
+        onChanged: (v) {
+          patientStore.updateField(p, key, v, immediate: false);
+          if (key == 'age') {
+            final now = DateTime.now();
+            final iso =
+                '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+            patientStore.updateField(p, 'age_set_date', iso, immediate: false);
+          }
+        },
         onFocusLost: () => patientStore.flushPatient(p.id),
       );
 
@@ -284,11 +295,11 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
         listenable: appState,
         builder: (ctx, _) {
           final visible = [
-            for (var idx = 0; idx < _tabs.length; idx++)
+            for (final idx in _primaryTabOrder)
               if (!appState.isTabHidden(idx)) idx,
           ];
           final hidden = [
-            for (var idx = 0; idx < _tabs.length; idx++)
+            for (final idx in _primaryTabOrder)
               if (appState.isTabHidden(idx)) idx,
           ];
           return SafeArea(
@@ -471,7 +482,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
 
   Widget _iconBar(Patient p) {
     final visibleTabs = [
-      for (var i = 0; i < _tabs.length; i++)
+      for (final i in _primaryTabOrder)
         if (!appState.isTabHidden(i)) i,
     ];
     final canCustomize = appState.canEditPatients;
@@ -672,15 +683,45 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
     );
   }
 
-  Widget _info(String label, String value) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label,
-            style: TextStyle(color: MC.mutedOf(context), fontSize: 11)),
-        Text(
-          value.isEmpty ? '-' : value,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+  Widget _miniBox(String label, Widget valueWidget, {double? width}) =>
+      Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: MC.surfaceOf(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: MC.borderOf(context)),
         ),
-      ]);
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: MC.mutedOf(context),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
+            valueWidget,
+          ],
+        ),
+      );
+
+  Widget _miniTextBox(String label, String value) => _miniBox(
+        label,
+        Text(
+          value.trim().isEmpty ? '—' : value.trim(),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+            color: MC.textOf(context),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -875,97 +916,150 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                     ),
                   ]),
                 ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: MC.softAccentOf(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Bed',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  color: MC.accentOf(context),
-                                ),
-                              ),
-                              Text(
-                                p.g('bed').trim().isEmpty ? '—' : p.g('bed').trim(),
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: MC.headingOf(context),
-                                  height: 1.05,
-                                ),
-                              ),
-                            ],
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top identity line: Bed box + Name + MRN pill
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: MC.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: const Color(0xFF16A34A),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        p.g('bed').trim().isEmpty
+                            ? 'Bed —'
+                            : 'Bed ${p.g('bed').trim()}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: MC.textOf(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        p.g('name'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          color: MC.textOf(context),
+                        ),
+                      ),
+                    ),
+                    if (p.g('mrn').trim().isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: MC.softAccentOf(context),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          'MRN ${p.g('mrn')}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: MC.accentOf(context),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            '${p.g('name')}\nMRN ${p.g('mrn')} · ${appState.departmentName(p.deptId)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                      ),
+                  ]),
+                  const SizedBox(height: 10),
+                  // Compact 3-column mini-boxes grid (matching screenshot #5)
+                  LayoutBuilder(builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 600 ? 4 : 3;
+                    final w = (constraints.maxWidth - 8 * (cols - 1)) / cols;
+                    final inUnit = p.inUnitLabel();
+                    final bw = p.g('birth_weight').trim();
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(width: w, child: _miniTextBox('Sex', p.g('sex'))),
+                        SizedBox(width: w, child: _miniTextBox('GA', p.g('ga'))),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox(
+                              'PMA', ageSummary?.pmaFormatted ?? '—'),
+                        ),
+                        SizedBox(width: w, child: _miniTextBox('Age', p.g('age'))),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox(
+                            'In ${appState.departmentName(p.deptId)}',
+                            inUnit.isEmpty ? '—' : inUnit,
+                          ),
+                        ),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox(
+                            bw.isNotEmpty ? 'Wt · BW $bw' : 'Wt',
+                            p.g('weight'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox('DOB', p.g('birth_date')),
+                        ),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox('DOA', p.g('admission_date')),
+                        ),
+                        SizedBox(
+                          width: w,
+                          child: _miniBox(
+                            'Condition',
+                            StatusChip(st, statusColor(st)),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                  if (p.g('dx').trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: _miniTextBox('Diagnosis', p.g('dx')),
+                    ),
+                  ],
+                  if (p.g('consultant').trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: _miniTextBox('Consultant', p.g('consultant')),
+                    ),
+                  ],
+                  if (clinicalFlags.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () => _selectTab(3),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final f in clinicalFlags)
+                          Tooltip(
+                            message: 'Ref: ${f.referenceHint}',
+                            child: StatusChip(
+                              f.displayText,
+                              f.severity.isCritical
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFFD97706),
+                              icon: f.severity.isCritical
+                                  ? Icons.priority_high_rounded
+                                  : Icons.warning_amber_rounded,
                             ),
                           ),
-                        ),
-                        StatusChip(st, statusColor(st)),
                       ]),
-                      const SizedBox(height: 14),
-                      Wrap(spacing: 24, runSpacing: 10, children: [
-                        _info('Sex', p.g('sex')),
-                        _info('GA', p.g('ga')),
-                        if (ageSummary != null)
-                          _info('PMA', ageSummary.pmaFormatted),
-                        if (ageSummary?.correctedFormatted != null)
-                          _info('Corrected', ageSummary!.correctedFormatted!),
-                        _info('Birth Date', p.g('birth_date')),
-                        _info('Admission Date', p.g('admission_date')),
-                        _info('Age', p.g('age')),
-                        _info('Weight', p.g('weight')),
-                        _info('Consultant', p.g('consultant')),
-                      ]),
-                      if (p.g('dx').isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(p.g('dx'), style: const TextStyle(color: MC.blue)),
-                      ],
-                      if (clinicalFlags.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        InkWell(
-                          onTap: () => _selectTab(3),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Wrap(spacing: 6, runSpacing: 6, children: [
-                            for (final f in clinicalFlags)
-                              Tooltip(
-                                message: 'Ref: ${f.referenceHint}',
-                                child: StatusChip(
-                                  f.displayText,
-                                  f.severity.isCritical
-                                      ? const Color(0xFFD64545)
-                                      : const Color(0xFFE8A317),
-                                  icon: f.severity.isCritical
-                                      ? Icons.priority_high_rounded
-                                      : Icons.warning_amber_rounded,
-                                ),
-                              ),
-                          ]),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+                    ),
+                  ],
+                ],
               ),
               if (unreadCount > 0) ...[
                 const SizedBox(height: 10),

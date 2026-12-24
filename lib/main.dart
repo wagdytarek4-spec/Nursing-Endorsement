@@ -58,12 +58,16 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<AppThemePreference>(
         valueListenable: appState.themeNotifier,
         child: const AuthGate(child: _MainShell()),
-        builder: (context, pref, authRoot) => MaterialApp(
-          title: 'Nursing Endorsement',
-          theme: medicusTheme(),
-          darkTheme: medicusDarkTheme(),
-          themeMode: _resolveThemeMode(pref),
-          home: authRoot,
+        builder: (context, pref, authRoot) =>
+            ValueListenableBuilder<AppColorTheme>(
+          valueListenable: appState.colorThemeNotifier,
+          builder: (context, palette, _) => MaterialApp(
+            title: 'Nursing Endorsement',
+            theme: medicusTheme(palette: palette),
+            darkTheme: medicusDarkTheme(palette: palette),
+            themeMode: _resolveThemeMode(pref),
+            home: authRoot,
+          ),
         ),
       );
 }

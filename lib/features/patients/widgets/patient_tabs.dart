@@ -7,6 +7,7 @@ import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
 import 'clinical_calculators_tab.dart';
+import 'grouped_sections.dart';
 import 'inline_record_sections.dart';
 import 'isbar_handover_tab.dart';
 import 'lab_sheet_section.dart';
@@ -761,6 +762,10 @@ class PatientTabBody extends StatelessWidget {
             : 'All ${followUps.length} follow-up(s) completed');
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      DailyWeightCard(patient: p, readOnly: readOnly),
+      const SizedBox(height: 12),
+      InlineProblemListCard(patient: p, readOnly: readOnly),
+      const SizedBox(height: 12),
       responsiveWrap([
         _openCard(
           context,
@@ -888,7 +893,7 @@ class PatientTabBody extends StatelessWidget {
           LabSheetSection(patient: p, readOnly: readOnly),
           const SizedBox(height: 12),
           SectionCard(
-            title: 'Gas',
+            title: 'Blood Gases',
             trailing: readOnly
                 ? null
                 : TextButton.icon(
@@ -905,8 +910,26 @@ class PatientTabBody extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          InlineCultureSection(
+            patient: p,
+            readOnly: readOnly,
+            legacyNotes: p.g('abx').trim().isEmpty
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Divider(),
+                      const Text('Previous antibiotic / culture notes',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      _field('abx', 'Legacy notes', lines: 3),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 12),
+          InlineBloodProductSection(patient: p, readOnly: readOnly),
         ]),
-      4 => InlineImagingSection(
+      4 => GroupedImagingTab(
           patient: p,
           readOnly: readOnly,
           legacyNotes: p.g('imaging').trim().isEmpty
@@ -939,7 +962,11 @@ class PatientTabBody extends StatelessWidget {
       6 => InlineBloodProductSection(patient: p, readOnly: readOnly),
       7 => _timelineTab(context),
       8 => Column(children: [
-          InlineMedicationSection(patient: p, readOnly: readOnly),
+          GroupedMedicationsTab(
+            patient: p,
+            readOnly: readOnly,
+            onOpenCalculators: () => onOpenTab(15),
+          ),
           if (p.lines('meds').isNotEmpty) ...[
             const SizedBox(height: 12),
             _listCard(context, 'Previous medication notes', 'meds'),
@@ -959,7 +986,13 @@ class PatientTabBody extends StatelessWidget {
       13 => InlineFollowUpSection(patient: p, readOnly: readOnly),
       14 => IsbarHandoverTab(patient: p, readOnly: readOnly),
       15 => ClinicalCalculatorsTab(patient: p, readOnly: readOnly),
-      17 => InlineToDoSection(patient: p, readOnly: readOnly),
+      17 => Column(children: [
+          InlineToDoSection(patient: p, readOnly: readOnly),
+          const SizedBox(height: 14),
+          InlineConsultantRoundsSection(patient: p, readOnly: readOnly),
+          const SizedBox(height: 14),
+          InlineFollowUpSection(patient: p, readOnly: readOnly),
+        ]),
       _ => _ExportPrintCard(patient: p),
     };
   }

@@ -404,7 +404,6 @@ class _PatientListPageState extends State<PatientListPage> {
         final headingColor = MC.headingOf(context);
         final accent = MC.accentOf(context);
         final mutedColor = MC.mutedOf(context);
-        final isDark = MC.isDark(context);
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -522,29 +521,28 @@ class _PatientListPageState extends State<PatientListPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF251E3F)
-                    : const Color(0xFFE7E0FB),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: MC.accentOf(context).withValues(alpha: 0.16),
+            if (appState.kindWordsEnabled) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: MC.softAccentOf(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: MC.accentOf(context).withValues(alpha: 0.16),
+                  ),
+                ),
+                child: Text(
+                  'Have a smooth shift, ${appState.currentUserName}. Stay hydrated and double-check critical alerts.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: MC.headingOf(context),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-              child: Text(
-                'Have a smooth shift, ${appState.currentUserName}. Stay hydrated and double-check critical alerts.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: isDark
-                      ? const Color(0xFFD6CEFA)
-                      : const Color(0xFF4C1D95),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+            ],
 
             // ---- Aggregated To Do Banner Card ----
             const SizedBox(height: 12),

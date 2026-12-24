@@ -4,6 +4,86 @@ import '../app_env.dart';
 import '../../models/department.dart';
 import '../../state/app_state.dart';
 
+class ThemePaletteSpec {
+  final Color primary;
+  final Color heading;
+  final Color bg;
+  final Color soft;
+  final Color border;
+  final Color sideTop;
+  final Color sideBottom;
+  final Color darkBg;
+  final Color darkSurface;
+  final Color darkInput;
+  final Color darkBorder;
+  final Color darkAccent;
+  final Color darkSoft;
+
+  const ThemePaletteSpec({
+    required this.primary,
+    required this.heading,
+    required this.bg,
+    required this.soft,
+    required this.border,
+    required this.sideTop,
+    required this.sideBottom,
+    required this.darkBg,
+    required this.darkSurface,
+    required this.darkInput,
+    required this.darkBorder,
+    required this.darkAccent,
+    required this.darkSoft,
+  });
+}
+
+ThemePaletteSpec paletteSpecFor(AppColorTheme theme) => switch (theme) {
+      AppColorTheme.emerald => const ThemePaletteSpec(
+          primary: Color(0xFF059669),
+          heading: Color(0xFF065F46),
+          bg: Color(0xFFECFDF5),
+          soft: Color(0xFFD1FAE5),
+          border: Color(0xFFA7F3D0),
+          sideTop: Color(0xFF065F46),
+          sideBottom: Color(0xFF10B981),
+          darkBg: Color(0xFF091612),
+          darkSurface: Color(0xFF10241E),
+          darkInput: Color(0xFF163129),
+          darkBorder: Color(0xFF214A3E),
+          darkAccent: Color(0xFF34D399),
+          darkSoft: Color(0xFF17382D),
+        ),
+      AppColorTheme.ocean => const ThemePaletteSpec(
+          primary: Color(0xFF0284C7),
+          heading: Color(0xFF0C4A6E),
+          bg: Color(0xFFF0F9FF),
+          soft: Color(0xFFE0F2FE),
+          border: Color(0xFFBAE6FD),
+          sideTop: Color(0xFF0C4A6E),
+          sideBottom: Color(0xFF0EA5E9),
+          darkBg: Color(0xFF0A1420),
+          darkSurface: Color(0xFF112033),
+          darkInput: Color(0xFF172B44),
+          darkBorder: Color(0xFF233E60),
+          darkAccent: Color(0xFF38BDF8),
+          darkSoft: Color(0xFF16304C),
+        ),
+      AppColorTheme.violet => const ThemePaletteSpec(
+          primary: Color(0xFF6D28D9),
+          heading: Color(0xFF4C1D95),
+          bg: Color(0xFFF1ECFC),
+          soft: Color(0xFFEDE9FE),
+          border: Color(0xFFE2D9F9),
+          sideTop: Color(0xFF4C1D95),
+          sideBottom: Color(0xFF7C3AED),
+          darkBg: Color(0xFF110F1D),
+          darkSurface: Color(0xFF1B172C),
+          darkInput: Color(0xFF231E38),
+          darkBorder: Color(0xFF342C52),
+          darkAccent: Color(0xFFA78BFA),
+          darkSoft: Color(0xFF2C234A),
+        ),
+    };
+
 class MC {
   static const navy = Color(0xFF4C1D95);
   static const blue = Color(0xFF6D28D9);
@@ -28,11 +108,14 @@ class MC {
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
+  static ThemePaletteSpec activePalette() =>
+      paletteSpecFor(appState.colorTheme);
+
   static Color surfaceOf(BuildContext context) =>
-      isDark(context) ? darkSurface : Colors.white;
+      isDark(context) ? activePalette().darkSurface : Colors.white;
 
   static Color headingOf(BuildContext context) =>
-      isDark(context) ? darkText : navy;
+      isDark(context) ? darkText : activePalette().heading;
 
   static Color textOf(BuildContext context) =>
       isDark(context) ? darkText : text;
@@ -41,115 +124,121 @@ class MC {
       isDark(context) ? darkMuted : muted;
 
   static Color borderOf(BuildContext context) =>
-      isDark(context) ? darkBorder : border;
+      isDark(context) ? activePalette().darkBorder : activePalette().border;
 
   static Color accentOf(BuildContext context) =>
-      isDark(context) ? darkAccent : blue;
+      isDark(context) ? activePalette().darkAccent : activePalette().primary;
 
   static Color softAccentOf(BuildContext context) =>
-      isDark(context) ? const Color(0xFF2C234A) : lavenderSoft;
+      isDark(context) ? activePalette().darkSoft : activePalette().soft;
 }
 
-ThemeData medicusTheme() => ThemeData(
-      useMaterial3: true,
+ThemeData medicusTheme({AppColorTheme palette = AppColorTheme.violet}) {
+  final spec = paletteSpecFor(palette);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.light,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: spec.primary,
+      primary: spec.primary,
       brightness: Brightness.light,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: MC.blue,
-        primary: MC.blue,
-        brightness: Brightness.light,
+    ),
+    scaffoldBackgroundColor: spec.bg,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.white,
+      foregroundColor: MC.text,
+      surfaceTintColor: Colors.transparent,
+    ),
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: spec.border),
       ),
-      scaffoldBackgroundColor: MC.bg,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: MC.text,
-        surfaceTintColor: Colors.transparent,
-      ),
-      cardTheme: CardThemeData(
-        color: Colors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: spec.primary,
+        foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: MC.border),
+          borderRadius: BorderRadius.circular(24),
         ),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: MC.violet,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-        ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: spec.border),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        isDense: true,
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: MC.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: MC.border),
-        ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: spec.border),
       ),
-      textTheme: ThemeData.light().textTheme.apply(
-            bodyColor: MC.text,
-            displayColor: MC.text,
-          ),
-    );
+    ),
+    textTheme: ThemeData.light().textTheme.apply(
+          bodyColor: MC.text,
+          displayColor: MC.text,
+        ),
+  );
+}
 
-ThemeData medicusDarkTheme() => ThemeData(
-      useMaterial3: true,
+ThemeData medicusDarkTheme({AppColorTheme palette = AppColorTheme.violet}) {
+  final spec = paletteSpecFor(palette);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: spec.darkAccent,
+      primary: spec.darkAccent,
       brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: MC.darkAccent,
-        primary: MC.darkAccent,
-        brightness: Brightness.dark,
-        surface: MC.darkSurface,
+      surface: spec.darkSurface,
+    ),
+    scaffoldBackgroundColor: spec.darkBg,
+    appBarTheme: AppBarTheme(
+      backgroundColor: spec.darkSurface,
+      foregroundColor: MC.darkText,
+      surfaceTintColor: Colors.transparent,
+    ),
+    cardTheme: CardThemeData(
+      color: spec.darkSurface,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: spec.darkBorder),
       ),
-      scaffoldBackgroundColor: MC.darkBg,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: MC.darkSurface,
-        foregroundColor: MC.darkText,
-        surfaceTintColor: Colors.transparent,
-      ),
-      cardTheme: CardThemeData(
-        color: MC.darkSurface,
-        elevation: 0,
-        margin: EdgeInsets.zero,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: MC.darkBorder),
+          borderRadius: BorderRadius.circular(24),
         ),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-        ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
+      filled: true,
+      fillColor: spec.darkInput,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: spec.darkBorder),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        isDense: true,
-        filled: true,
-        fillColor: MC.darkInput,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: MC.darkBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: MC.darkBorder),
-        ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: spec.darkBorder),
       ),
-      textTheme: ThemeData.dark().textTheme.apply(
-            bodyColor: MC.darkText,
-            displayColor: MC.darkText,
-          ),
-    );
+    ),
+    textTheme: ThemeData.dark().textTheme.apply(
+          bodyColor: MC.darkText,
+          displayColor: MC.darkText,
+        ),
+  );
+}
 
 class NavItem {
   final IconData icon;
@@ -683,11 +772,11 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final depts = appState.accessibleDepartments;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [MC.sideTop, MC.sideBottom],
+          colors: [MC.activePalette().sideTop, MC.activePalette().sideBottom],
         ),
       ),
       child: SafeArea(

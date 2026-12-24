@@ -277,6 +277,194 @@ class PendingPage extends StatelessWidget {
 class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
 
+  Future<void> _editName(BuildContext context) async {
+    final ctrl = TextEditingController(text: appState.currentUserName);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Display name'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Your name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final trimmed = ctrl.text.trim();
+    ctrl.dispose();
+    if (ok == true && trimmed.isNotEmpty) {
+      await appState.updateDisplayName(trimmed);
+    }
+  }
+
+  Widget _onOffPill({
+    required BuildContext context,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final accent = MC.accentOf(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: MC.surfaceOf(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: MC.borderOf(context)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => onChanged(true),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: value ? accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              'On',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: value ? Colors.white : MC.mutedOf(context),
+              ),
+            ),
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => onChanged(false),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: !value ? accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              'Off',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: !value ? Colors.white : MC.mutedOf(context),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _themeSwatchCard({
+    required BuildContext context,
+    required AppColorTheme theme,
+    required bool selected,
+  }) {
+    final spec = paletteSpecFor(theme);
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => appState.setColorTheme(theme),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: MC.surfaceOf(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? spec.primary : MC.borderOf(context),
+              width: selected ? 2.2 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: spec.bg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: spec.border),
+                ),
+                child: Row(children: [
+                  CircleAvatar(radius: 7, backgroundColor: spec.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Container(
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: spec.primary.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                theme.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? spec.primary : MC.textOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _modeButton({
+    required BuildContext context,
+    required AppThemePreference pref,
+    required IconData icon,
+    required String label,
+  }) {
+    final selected = appState.themePreference == pref;
+    final accent = MC.accentOf(context);
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => appState.setThemePreference(pref),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? MC.softAccentOf(context) : MC.surfaceOf(context),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? accent : MC.borderOf(context),
+              width: selected ? 1.8 : 1,
+            ),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: selected ? accent : MC.mutedOf(context)),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? accent : MC.textOf(context),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final u = FirebaseAuth.instance.currentUser;
@@ -284,159 +472,322 @@ class AccountPage extends StatelessWidget {
       listenable: appState,
       builder: (context, _) {
         final role = appState.currentRole;
-        return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircleAvatar(
-                  radius: 30,
-                  child: Text(
-                    appState.currentInitial,
-                    style: const TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  appState.currentUserName,
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                Text(u?.email ?? '', style: const TextStyle(color: MC.muted)),
-                const SizedBox(height: 10),
-                RoleBadge(role),
-                const SizedBox(height: 6),
-                Text(
-                  appState.allDeptsAccess
-                      ? 'Departments: All Departments'
-                      : appState.accessibleDepartments.isEmpty
-                          ? 'Departments: None assigned'
-                          : 'Departments: ${appState.accessibleDepartments.map((d) => d.name).join(', ')}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: MC.blue,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  role.description,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: MC.mutedOf(context)),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  u?.emailVerified == true
-                      ? 'Email verified ✅'
-                      : 'Email NOT verified',
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final ctrl =
-                        TextEditingController(text: appState.currentUserName);
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (d) => AlertDialog(
-                        title: const Text('Display name'),
-                        content: TextField(
-                          controller: ctrl,
-                          autofocus: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Your name'),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(d, false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(d, true),
-                            child: const Text('Save'),
-                          ),
-                        ],
+        final accent = MC.accentOf(context);
+        final muted = MC.mutedOf(context);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            // 1. Profile card (matching screenshot #6)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: accent,
+                    child: Text(
+                      appState.currentInitial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
                       ),
-                    );
-                    final trimmed = ctrl.text.trim();
-                    ctrl.dispose();
-                    if (ok == true && trimmed.isNotEmpty) {
-                      await appState.updateDisplayName(trimmed);
-                    }
-                  },
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Change display name'),
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<AppThemePreference>(
-                  segments: const [
-                    ButtonSegment(
-                      value: AppThemePreference.light,
-                      icon: Icon(Icons.light_mode_outlined, size: 16),
-                      label: Text('Light'),
                     ),
-                    ButtonSegment(
-                      value: AppThemePreference.dark,
-                      icon: Icon(Icons.dark_mode_outlined, size: 16),
-                      label: Text('Night'),
-                    ),
-                    ButtonSegment(
-                      value: AppThemePreference.system,
-                      icon: Icon(Icons.brightness_auto_outlined, size: 16),
-                      label: Text('Auto'),
-                    ),
-                  ],
-                  selected: {appState.themePreference},
-                  onSelectionChanged: (s) =>
-                      appState.setThemePreference(s.first),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final res = await appState.requestNotificationPermission();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text(res == 'granted'
-                            ? 'Phone/browser notifications enabled!'
-                            : 'Notification status: $res'),
-                      ));
-                    }
-                  },
-                  icon: const Icon(Icons.notifications_active_outlined),
-                  label: Text(appState.notificationPermission == 'granted'
-                      ? 'Notifications enabled ✅'
-                      : 'Enable phone notifications'),
-                ),
-                const SizedBox(height: 8),
-                if (u != null && u.emailVerified != true)
-                  FilledButton(
-                    onPressed: () async {
-                      await u.sendEmailVerification();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('Verification email sent')),
-                        );
-                      }
-                    },
-                    child: const Text('Send verification email'),
                   ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await patientStore.stop();
-                    await appState.stop();
-                    await FirebaseAuth.instance.signOut();
-                  },
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Sign out'),
-                ),
-              ]),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          appState.currentUserName,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        Text(u?.email ?? '',
+                            style: TextStyle(fontSize: 12, color: muted)),
+                        const SizedBox(height: 6),
+                        Wrap(spacing: 6, runSpacing: 4, children: [
+                          RoleBadge(role),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: MC.softAccentOf(context),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              appState.allDeptsAccess
+                                  ? 'All Depts'
+                                  : appState.accessibleDepartments
+                                      .map((d) => d.name)
+                                      .join(', '),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _editName(context),
+                    icon: const Icon(Icons.edit_outlined, size: 15),
+                    label: const Text('Edit name'),
+                  ),
+                ]),
+              ),
             ),
-          ),
+            const SizedBox(height: 12),
+
+            // 2. Notifications & Sounds card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'NOTIFICATIONS & SOUNDS',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Icon(Icons.notifications_outlined,
+                          size: 20, color: accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Notifications',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Follow Up, orders & daily 11:00 AM weight',
+                              style: TextStyle(fontSize: 11.5, color: muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await appState.requestNotificationPermission();
+                          await appState.sendTestNotification();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Test notification sent!'),
+                              ),
+                            );
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          minimumSize: Size.zero,
+                        ),
+                        child: const Text('Test'),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch(
+                        value: appState.notificationsEnabled,
+                        onChanged: (v) async {
+                          if (v) {
+                            await appState.requestNotificationPermission();
+                          }
+                          await appState.setNotificationsEnabled(v);
+                        },
+                      ),
+                    ]),
+                    const Divider(height: 22),
+                    Row(children: [
+                      const Expanded(
+                        child: Text('Sounds & vibration',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      _onOffPill(
+                        context: context,
+                        value: appState.soundsEnabled,
+                        onChanged: (v) => appState.setSoundsEnabled(v),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      const Expanded(
+                        child: Text('Kind words on opening',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      _onOffPill(
+                        context: context,
+                        value: appState.kindWordsEnabled,
+                        onChanged: (v) => appState.setKindWordsEnabled(v),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 3. Appearance & Theme Picker card (matching screenshot #6)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Text(
+                        'APPEARANCE',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'saved on this device only',
+                        style: TextStyle(fontSize: 11, color: muted),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    // Live preview card
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: MC.softAccentOf(context).withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: MC.borderOf(context)),
+                      ),
+                      child: Row(children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: MC.softAccentOf(context),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('Bed',
+                                  style:
+                                      TextStyle(fontSize: 9, color: accent)),
+                              Text('3',
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: MC.headingOf(context))),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Baby of Fatma · 1420 g',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5)),
+                              Text('12:45 · PMA 31+6 · مثال للخط العربي',
+                                  style:
+                                      TextStyle(fontSize: 11.5, color: muted)),
+                            ],
+                          ),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      _modeButton(
+                        context: context,
+                        pref: AppThemePreference.system,
+                        icon: Icons.grid_view_rounded,
+                        label: 'Auto',
+                      ),
+                      const SizedBox(width: 8),
+                      _modeButton(
+                        context: context,
+                        pref: AppThemePreference.light,
+                        icon: Icons.light_mode_outlined,
+                        label: 'Light',
+                      ),
+                      const SizedBox(width: 8),
+                      _modeButton(
+                        context: context,
+                        pref: AppThemePreference.dark,
+                        icon: Icons.dark_mode_outlined,
+                        label: 'Dark',
+                      ),
+                    ]),
+                    const SizedBox(height: 14),
+                    const Text('Theme',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      _themeSwatchCard(
+                        context: context,
+                        theme: AppColorTheme.emerald,
+                        selected: appState.colorTheme == AppColorTheme.emerald,
+                      ),
+                      const SizedBox(width: 8),
+                      _themeSwatchCard(
+                        context: context,
+                        theme: AppColorTheme.ocean,
+                        selected: appState.colorTheme == AppColorTheme.ocean,
+                      ),
+                      const SizedBox(width: 8),
+                      _themeSwatchCard(
+                        context: context,
+                        theme: AppColorTheme.violet,
+                        selected: appState.colorTheme == AppColorTheme.violet,
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 4. Account actions
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (u != null && u.emailVerified != true)
+                FilledButton.icon(
+                  onPressed: () async {
+                    await u.sendEmailVerification();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Verification email sent')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.mark_email_read_outlined, size: 17),
+                  label: const Text('Send verification email'),
+                ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await patientStore.stop();
+                  await appState.stop();
+                  await FirebaseAuth.instance.signOut();
+                },
+                icon: const Icon(Icons.logout),
+                label: const Text('Sign out'),
+              ),
+            ]),
+          ],
         );
       },
     );
