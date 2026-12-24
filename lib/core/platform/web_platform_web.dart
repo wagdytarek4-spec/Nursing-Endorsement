@@ -140,3 +140,107 @@ bool openExternalUrl(String url) {
     return false;
   }
 }
+
+class PickedImage {
+  final String mimeType;
+  final String base64Data;
+  final String fileName;
+  const PickedImage({
+    required this.mimeType,
+    required this.base64Data,
+    required this.fileName,
+  });
+}
+
+Future<PickedImage?> pickImageBase64({bool preferCamera = false}) async {
+  final completer = Completer<PickedImage?>();
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..accept = 'image/*';
+  if (preferCamera) {
+    input.setAttribute('capture', 'environment');
+  }
+
+  void completeOnce(PickedImage? value) {
+    if (!completer.isCompleted) completer.complete(value);
+  }
+
+  input.addEventListener(
+    'cancel',
+    ((web.Event _) {
+      completeOnce(null);
+    }).toJS,
+  );
+
+  input.addEventListener(
+    'change',
+    ((web.Event _) {
+      final files = input.files;
+      if (files == null || files.length == 0) {
+        completeOnce(null);
+        return;
+      }
+      final file = files.item(0);
+      if (file == null) {
+        completeOnce(null);
+        return;
+      }
+      final reader = web.FileReader();
+      reader.addEventListener(
+        'load',
+        ((web.Event _) {
+          final res = reader.result;
+          final dataUrl = (res as JSString?)?.toDart ?? '';
+          final commaIdx = dataUrl.indexOf(',');
+          if (commaIdx <= 0) {
+            completeOnce(null);
+            return;
+          }
+          final header = dataUrl.substring(0, commaIdx);
+          final base64Data = dataUrl.substring(commaIdx + 1);
+          final mimeMatch = RegExp(r'data:([^;]+);base64').firstMatch(header);
+          final mime = mimeMatch?.group(1) ??
+              (file.type.isNotEmpty ? file.type : 'image/jpeg');
+          completeOnce(
+            PickedImage(
+              mimeType: mime,
+              base64Data: base64Data,
+              fileName: file.name,
+            ),
+          );
+        }).toJS,
+      );
+      reader.addEventListener(
+        'error',
+        ((web.Event _) => completeOnce(null)).toJS,
+      );
+      reader.readAsDataURL(file);
+    }).toJS,
+  );
+
+  input.click();
+  return completer.future.timeout(
+    const Duration(minutes: 2),
+    onTimeout: () => null,
+  );
+}
+
+Future<({int status, String body})> postJson(
+  String url,
+  String jsonBody,
+) async {
+  final headers = web.Headers();
+  headers.append('Content-Type', 'application/json');
+  final response = await web.window
+      .fetch(
+        url.toJS,
+        web.RequestInit(
+          method: 'POST',
+          headers: headers,
+          body: jsonBody.toJS,
+        ),
+      )
+      .toDart;
+  final text = (await response.text().toDart).toDart;
+  return (status: response.status, body: text);
+}

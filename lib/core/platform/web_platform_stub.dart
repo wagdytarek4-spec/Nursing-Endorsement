@@ -35,3 +35,23 @@ bool openHtmlForPrint(
 
 /// Opens an external URL (e.g. WhatsApp share link); returns `false` on non-web.
 bool openExternalUrl(String url) => false;
+
+class PickedImage {
+  final String mimeType;
+  final String base64Data;
+  final String fileName;
+  const PickedImage({
+    required this.mimeType,
+    required this.base64Data,
+    required this.fileName,
+  });
+}
+
+Future<PickedImage?> pickImageBase64({bool preferCamera = false}) async =>
+    null;
+
+Future<({int status, String body})> postJson(
+  String url,
+  String jsonBody,
+) async =>
+    (status: 0, body: 'Not supported on this platform');

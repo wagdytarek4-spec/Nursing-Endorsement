@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nicu_endorse/core/ai/gemini_scanner.dart';
 import 'package:nicu_endorse/core/clinical/clinical_alerts.dart';
 import 'package:nicu_endorse/core/clinical/clinical_calculators.dart';
 import 'package:nicu_endorse/features/patients/widgets/patient_print_exporter.dart';
@@ -194,6 +195,23 @@ void main() {
       expect(html, contains('<tr><td>CRP: 4</td><td></td></tr>'));
       expect(html, isNot(contains('PLT: 210 (14/12)')));
       expect(html, contains('class="labs-grid"'));
+    });
+
+    test('parses fenced Gemini lab and imaging scan JSON responses cleanly', () {
+      final labRes = parseLabScanJson(
+        '```json\n{"date":"2026-12-24","labs":{"Hb":"11.8","PLT":"195","CRP":""}}\n```',
+      );
+      expect(labRes.dateIso, '2026-12-24');
+      expect(labRes.values['Hb'], '11.8');
+      expect(labRes.values['PLT'], '195');
+      expect(labRes.values.containsKey('CRP'), isFalse);
+
+      final imgRes = parseImagingScanJson(
+        '{"type":"echocardiogram","date":"2026-12-24 10:00","consultant":"Dr. Aya","result":"PFO, no PDA"}',
+      );
+      expect(imgRes.type, 'Echo');
+      expect(imgRes.consultant, 'Dr. Aya');
+      expect(imgRes.result, 'PFO, no PDA');
     });
   });
 }

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../core/ai/gemini_scanner.dart';
 import '../../../core/clinical/clinical_alerts.dart';
+import '../../../core/platform/web_platform.dart' as web_platform;
 import '../../../core/theme/medicus_theme.dart';
 import '../../../models/patient.dart';
 import '../../../state/app_state.dart';
@@ -91,6 +93,8 @@ class LabSheetSection extends StatefulWidget {
 class _LabSheetSectionState extends State<LabSheetSection> {
   bool _sheetView = true;
   bool _showAllRows = false;
+  bool _scanning = false;
+  String? _scanBanner;
   _LabPanel _activePanel = _LabPanel.none;
 
   // Day sheet state
@@ -190,8 +194,76 @@ class _LabSheetSectionState extends State<LabSheetSection> {
     }
   }
 
+  Future<void> _scanPhoto({bool preferCamera = false}) async {
+    if (widget.readOnly || _scanning) return;
+    if (!appState.hasGeminiApiKey) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Open Account settings and add your Gemini API key first to scan lab photos.',
+          ),
+        ),
+      );
+      return;
+    }
+    final img = await web_platform.pickImageBase64(preferCamera: preferCamera);
+    if (img == null || !mounted) return;
+    setState(() {
+      _scanning = true;
+      _scanBanner = null;
+    });
+    try {
+      final result = await scanLabPhoto(
+        apiKey: appState.geminiApiKey,
+        image: img,
+        knownLabNames: appState.labNames,
+      );
+      if (!mounted) return;
+      final now = DateTime.now();
+      _selectedDate = result.dateIso != null
+          ? (DateTime.tryParse(result.dateIso!) ?? now)
+          : now;
+      _dayTimeCtrl.text =
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      _syncDayControllers(_dayKeyFor(_selectedDate));
+
+      var matchedCount = 0;
+      for (final entry in result.values.entries) {
+        String targetName = entry.key.trim();
+        final existingCanonical = appState.labNames.firstWhere(
+          (n) => n.toLowerCase() == targetName.toLowerCase(),
+          orElse: () => '',
+        );
+        if (existingCanonical.isNotEmpty) {
+          targetName = existingCanonical;
+        } else {
+          await appState.addLabName(targetName);
+        }
+        final ctrl =
+            _dayCtrls.putIfAbsent(targetName, () => TextEditingController());
+        ctrl.text = entry.value;
+        matchedCount++;
+      }
+
+      setState(() {
+        _activePanel = _LabPanel.daySheet;
+        _scanBanner =
+            'Extracted $matchedCount lab value(s) from photo. Please review carefully before tapping Save Day Labs.';
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Scan failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
   void _openDaySheet({String? initialDayKey}) {
     if (widget.readOnly) return;
+    _scanBanner = null;
     final now = DateTime.now();
     _selectedDate = initialDayKey != null && initialDayKey != 'Undated'
         ? (DateTime.tryParse(initialDayKey) ?? now)
@@ -994,6 +1066,31 @@ class _LabSheetSectionState extends State<LabSheetSection> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (!widget.readOnly)
                   FilledButton.icon(
+                    onPressed: _scanning
+                        ? null
+                        : () => _scanPhoto(preferCamera: true),
+                    icon: _scanning
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.camera_alt_outlined, size: 17),
+                    label: Text(_scanning ? 'Reading...' : 'Scan Lab'),
+                  ),
+                if (!widget.readOnly)
+                  OutlinedButton.icon(
+                    onPressed: _scanning
+                        ? null
+                        : () => _scanPhoto(preferCamera: false),
+                    icon: const Icon(Icons.photo_library_outlined, size: 17),
+                    label: const Text('From Photo'),
+                  ),
+                if (!widget.readOnly)
+                  OutlinedButton.icon(
                     onPressed: () => _activePanel == _LabPanel.daySheet
                         ? setState(() => _activePanel = _LabPanel.none)
                         : _openDaySheet(),
@@ -1014,6 +1111,34 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                   label: Text('Lab Names (${appState.labNames.length})'),
                 ),
               ]),
+              if (_scanBanner != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD97706).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFFD97706).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.fact_check_outlined,
+                        size: 18, color: Color(0xFFD97706)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _scanBanner!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,

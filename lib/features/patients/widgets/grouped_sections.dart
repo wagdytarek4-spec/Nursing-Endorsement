@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/ai/gemini_scanner.dart';
+import '../../../core/platform/web_platform.dart' as web_platform;
 import '../../../core/theme/medicus_theme.dart';
 import '../../../models/patient.dart';
 import '../../../state/app_state.dart';
@@ -647,6 +649,8 @@ class _GroupedImagingTabState extends State<GroupedImagingTab> {
 
   String? _openGroup;
   int? _editIndex;
+  bool _scanning = false;
+  String? _scanBanner;
   final _consultant = TextEditingController();
   final _date = TextEditingController();
   final _result = TextEditingController();
@@ -675,7 +679,54 @@ class _GroupedImagingTabState extends State<GroupedImagingTab> {
     return 'Other';
   }
 
+  Future<void> _scanReport({bool preferCamera = false}) async {
+    if (widget.readOnly || _scanning) return;
+    if (!appState.hasGeminiApiKey) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Open Account settings and add your Gemini API key first to scan imaging reports.',
+          ),
+        ),
+      );
+      return;
+    }
+    final img = await web_platform.pickImageBase64(preferCamera: preferCamera);
+    if (img == null || !mounted) return;
+    setState(() {
+      _scanning = true;
+      _scanBanner = null;
+    });
+    try {
+      final res = await scanImagingPhoto(
+        apiKey: appState.geminiApiKey,
+        image: img,
+      );
+      if (!mounted) return;
+      final grp = _normalizeGroup(res.type);
+      setState(() {
+        _openGroup = grp;
+        _editIndex = null;
+        _consultant.text = res.consultant ?? '';
+        _date.text = res.date ?? DateTime.now().toString().substring(0, 16);
+        _result.text = res.result;
+        _notes.clear();
+        _scanBanner =
+            'Extracted $grp report from photo. Please review before tapping Save.';
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Scan failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
   void _openForm(String group, {int? editIndex}) {
+    _scanBanner = null;
     final items = p.records('imaging_records');
     final existing =
         (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
@@ -742,6 +793,71 @@ class _GroupedImagingTabState extends State<GroupedImagingTab> {
     final headerBg = MC.softAccentOf(context);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (!widget.readOnly) ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: _scanning
+                      ? null
+                      : () => _scanReport(preferCamera: true),
+                  icon: _scanning
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.camera_alt_outlined, size: 17),
+                  label: Text(_scanning ? 'Reading report...' : 'Scan Report'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _scanning
+                      ? null
+                      : () => _scanReport(preferCamera: false),
+                  icon: const Icon(Icons.photo_library_outlined, size: 17),
+                  label: const Text('From Photo'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_scanBanner != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD97706).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: const Color(0xFFD97706).withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(children: [
+              const Icon(Icons.fact_check_outlined,
+                  size: 18, color: Color(0xFFD97706)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _scanBanner!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+      ],
       for (final group in _groups) ...[
         _pillSectionHeader(
           context: context,

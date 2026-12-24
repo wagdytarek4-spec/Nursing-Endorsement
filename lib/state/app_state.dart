@@ -54,6 +54,7 @@ class AppState extends ChangeNotifier {
   static const _notifEnabledKey = 'pref_notifications_enabled';
   static const _soundsEnabledKey = 'pref_sounds_enabled';
   static const _kindWordsKey = 'pref_kind_words_enabled';
+  static const _geminiKeyPref = 'pref_gemini_api_key';
   static const List<String> defaultLabNames = [
     'Hb',
     'HCT',
@@ -90,6 +91,8 @@ class AppState extends ChangeNotifier {
   bool notificationsEnabled = true;
   bool soundsEnabled = true;
   bool kindWordsEnabled = true;
+  String geminiApiKey = '';
+  bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
   String _lastDayKey = '';
   Timer? _midnightTimer;
   bool isOnline = web_platform.isBrowserOnline();
@@ -141,6 +144,7 @@ class AppState extends ChangeNotifier {
       notificationsEnabled = _prefs!.getBool(_notifEnabledKey) ?? true;
       soundsEnabled = _prefs!.getBool(_soundsEnabledKey) ?? true;
       kindWordsEnabled = _prefs!.getBool(_kindWordsKey) ?? true;
+      geminiApiKey = _prefs!.getString(_geminiKeyPref) ?? '';
     } catch (_) {}
     _lastDayKey = _todayIso();
     _scheduleMidnightRefresh();
@@ -205,6 +209,19 @@ class AppState extends ChangeNotifier {
     try {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setBool(_kindWordsKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<void> setGeminiApiKey(String key) async {
+    geminiApiKey = key.trim();
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      if (geminiApiKey.isEmpty) {
+        await _prefs!.remove(_geminiKeyPref);
+      } else {
+        await _prefs!.setString(_geminiKeyPref, geminiApiKey);
+      }
     } catch (_) {}
   }
 

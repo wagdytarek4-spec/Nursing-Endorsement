@@ -761,7 +761,11 @@ class AccountPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // 4. Account actions
+            // 4. AI Photo Scanning (Gemini Vision) card
+            _GeminiApiKeyCard(),
+            const SizedBox(height: 12),
+
+            // 5. Account actions
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (u != null && u.emailVerified != true)
                 FilledButton.icon(
@@ -790,6 +794,116 @@ class AccountPage extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _GeminiApiKeyCard extends StatefulWidget {
+  @override
+  State<_GeminiApiKeyCard> createState() => _GeminiApiKeyCardState();
+}
+
+class _GeminiApiKeyCardState extends State<_GeminiApiKeyCard> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: appState.geminiApiKey);
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = MC.accentOf(context);
+    final muted = MC.mutedOf(context);
+    final configured = appState.hasGeminiApiKey;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(
+                child: Text(
+                  'AI PHOTO SCANNING (GEMINI)',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: accent,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: configured
+                      ? const Color(0xFF16A34A).withValues(alpha: 0.14)
+                      : muted.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  configured ? 'Ready' : 'Not set',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: configured ? const Color(0xFF16A34A) : muted,
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              'Used locally on this device to extract lab sheets & imaging reports from photos. Avoid including unnecessary patient identifiers in photos.',
+              style: TextStyle(fontSize: 11.5, color: muted),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _ctrl,
+                  obscureText: _obscure,
+                  decoration: InputDecoration(
+                    labelText: 'Gemini API key',
+                    hintText: 'AIza...',
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () async {
+                  await appState.setGeminiApiKey(_ctrl.text);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          appState.hasGeminiApiKey
+                              ? 'Gemini API key saved on this device.'
+                              : 'Gemini API key cleared.',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Save'),
+              ),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 }
