@@ -187,6 +187,17 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
       );
       if (cLines.isNotEmpty) connectionParts.add(cLines.join('<br>'));
     }
+    final photoLines = <String>[];
+    final photoDev = baby.g('photo_devices').trim();
+    if (photoDev.isNotEmpty && photoDev != 'Off') {
+      addField(photoLines, 'Photo', photoDev);
+    }
+    addField(photoLines, 'TSB', baby.g('photo_tsb'));
+    addField(photoLines, 'Curve', baby.g('photo_curve'));
+    addField(photoLines, 'Photo notes', baby.g('photo_notes'));
+    if (photoLines.isNotEmpty) {
+      connectionParts.add('<b>Phototherapy</b><br>${photoLines.join('<br>')}');
+    }
     final connectionHtml = connectionParts.join('<hr>');
 
     // ---- 4. Feeding (hide empty) ----
@@ -195,6 +206,18 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     addField(feedLines, 'Milk', baby.g('feed_milk'));
     addField(feedLines, 'Quantity', baby.g('feed_amount'));
     addField(feedLines, 'Interval', baby.g('feed_freq'));
+    final planParts = <String>[
+      if (baby.g('feed_plan_step').trim().isNotEmpty)
+        baby.g('feed_plan_step').trim(),
+      if (baby.g('feed_plan_every').trim().isNotEmpty)
+        baby.g('feed_plan_every').trim(),
+      if (baby.g('feed_plan_target').trim().isNotEmpty)
+        'target ${baby.g('feed_plan_target').trim()}',
+    ];
+    if (planParts.isNotEmpty) {
+      feedLines.add('Plan: ${esc(planParts.join(' · '))}');
+    }
+    addField(feedLines, 'Plan notes', baby.g('feed_plan_notes'));
     addField(feedLines, 'Notes', baby.g('feed_notes'));
     final feedingHtml = feedLines.join('<br>');
 

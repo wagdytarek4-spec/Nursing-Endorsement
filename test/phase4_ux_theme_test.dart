@@ -51,14 +51,58 @@ void main() {
       expect(latest, 'Quiet night shift');
     });
 
-    test('supports Emerald green, Ocean blue, and Royal violet palettes', () {
+    test('supports all 6 modern color palettes', () {
       expect(AppColorTheme.fromString('emerald'), AppColorTheme.emerald);
       expect(AppColorTheme.fromString('ocean'), AppColorTheme.ocean);
       expect(AppColorTheme.fromString('violet'), AppColorTheme.violet);
+      expect(AppColorTheme.fromString('rose'), AppColorTheme.rose);
+      expect(AppColorTheme.fromString('teal'), AppColorTheme.teal);
+      expect(AppColorTheme.fromString('amber'), AppColorTheme.amber);
       expect(AppColorTheme.fromString(null), AppColorTheme.violet);
       final em = medicusTheme(palette: AppColorTheme.emerald);
       final oc = medicusTheme(palette: AppColorTheme.ocean);
+      final rs = medicusTheme(palette: AppColorTheme.rose);
       expect(em.scaffoldBackgroundColor, isNot(oc.scaffoldBackgroundColor));
+      expect(rs.scaffoldBackgroundColor, isNot(em.scaffoldBackgroundColor));
+    });
+
+    test('triggers overdue To-Do alerts only when >1 hour late and not done', () {
+      final now = DateTime(2026, 12, 24, 22, 0).millisecondsSinceEpoch;
+      final snapshots = [
+        {
+          'id': 'p1',
+          'name': 'Baby Ali',
+          'followUps': <Map<String, dynamic>>[],
+          'todos': [
+            {
+              'id': 't_late',
+              'task': 'Repeat CBC',
+              'due': '2026-12-24 20:30',
+              'done': false,
+              'by': 'Wagdy',
+            },
+            {
+              'id': 't_recent',
+              'task': 'Check temp',
+              'due': '2026-12-24 21:30',
+              'done': false,
+              'by': 'Wagdy',
+            },
+            {
+              'id': 't_done',
+              'task': 'Send culture',
+              'due': '2026-12-24 18:00',
+              'done': true,
+              'by': 'Wagdy',
+            },
+          ],
+        },
+      ];
+      final alerts = AppState.computeActiveAlerts(snapshots, nowMs: now);
+      expect(alerts.length, 1);
+      expect(alerts.first.id, 'todo_overdue_p1_t_late');
+      expect(alerts.first.note, contains('Repeat CBC'));
+      expect(alerts.first.note, contains('Wagdy'));
     });
 
     test('auto-increments manual age after midnight and computes weight diffs', () {

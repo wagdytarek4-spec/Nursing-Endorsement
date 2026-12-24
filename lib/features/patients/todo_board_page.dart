@@ -225,6 +225,11 @@ class _ToDoBoardPageState extends State<ToDoBoardPage> {
                           final prio = (t['priority'] ?? 'Normal').toString();
                           final pColor = todoPriorityColor(prio);
                           final due = (t['due'] ?? '').toString().trim();
+                          final dueMs = AppState.parseDueMs(due);
+                          final isOverdue = !done &&
+                              dueMs != null &&
+                              DateTime.now().millisecondsSinceEpoch >=
+                                  dueMs + 3600000;
                           final by = (t['by'] ?? '').toString().trim();
                           return ListTile(
                             dense: true,
@@ -255,16 +260,22 @@ class _ToDoBoardPageState extends State<ToDoBoardPage> {
                                 ),
                                 if (!done && prio != 'Normal')
                                   StatusChip(prio, pColor),
+                                if (isOverdue)
+                                  const StatusChip(
+                                    'Overdue >1h',
+                                    Color(0xFFDC2626),
+                                    icon: Icons.warning_amber_rounded,
+                                  ),
                               ],
                             ),
                             subtitle: [
-                              if (due.isNotEmpty) 'Due: $due',
-                              if (by.isNotEmpty) 'by $by',
+                              if (due.isNotEmpty) 'When: $due',
+                              if (by.isNotEmpty) 'Recorded by: $by',
                             ].isEmpty
                                 ? null
                                 : Text([
-                                    if (due.isNotEmpty) 'Due: $due',
-                                    if (by.isNotEmpty) 'by $by',
+                                    if (due.isNotEmpty) 'When: $due',
+                                    if (by.isNotEmpty) 'Recorded by: $by',
                                   ].join(' · ')),
                             trailing: !appState.canEditPatients
                                 ? null

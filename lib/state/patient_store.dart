@@ -431,6 +431,7 @@ class PatientStore extends ChangeNotifier {
       staged[entry.key] = entry.value;
 
       if (entry.key == 'follow_ups' ||
+          entry.key == 'todos' ||
           entry.key == 'archived' ||
           entry.key == 'name') {
         affectsReminders = true;
@@ -719,6 +720,7 @@ class PatientStore extends ChangeNotifier {
                   (w['date'] ?? '').toString(),
             ],
             'followUps': p.followUps,
+            'todos': p.records('todos'),
           },
     ];
     if (reminderSyncCallback != null) {

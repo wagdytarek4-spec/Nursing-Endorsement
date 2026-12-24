@@ -31,7 +31,10 @@ enum AppThemePreference {
 enum AppColorTheme {
   emerald('emerald', 'Emerald green'),
   ocean('ocean', 'Ocean blue'),
-  violet('violet', 'Royal violet');
+  violet('violet', 'Royal violet'),
+  rose('rose', 'Rose quartz'),
+  teal('teal', 'Teal mint'),
+  amber('amber', 'Warm amber');
 
   final String key;
   final String label;
@@ -1065,6 +1068,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Parses flexible To-Do due date/time strings (`YYYY-MM-DD HH:mm`,
+  /// `DD/MM/YYYY HH:mm`, `DD/MM HH:mm`, or date-only) into epoch millis.
+  static int? parseDueMs(String raw, {DateTime? now}) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return null;
+    final ref = now ?? DateTime.now();
+
+    final iso = DateTime.tryParse(clean) ??
+        DateTime.tryParse(clean.replaceFirst(' ', 'T'));
+    if (iso != null) return iso.millisecondsSinceEpoch;
+
+    // DD/MM/YYYY [HH:mm] or DD/MM [HH:mm]
+    final m = RegExp(
+      r'^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?:\s+(\d{1,2}):(\d{2}))?$',
+    ).firstMatch(clean);
+    if (m != null) {
+      final day = int.tryParse(m.group(1)!);
+      final month = int.tryParse(m.group(2)!);
+      var year = m.group(3) != null ? int.tryParse(m.group(3)!) : ref.year;
+      if (year != null && year < 100) year += 2000;
+      final hour = m.group(4) != null ? int.tryParse(m.group(4)!) ?? 0 : 23;
+      final min = m.group(5) != null ? int.tryParse(m.group(5)!) ?? 0 : 59;
+      if (day != null && month != null && year != null) {
+        try {
+          return DateTime(year, month, day, hour, min).millisecondsSinceEpoch;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
   /// Pure evaluation helper extracted so reminder logic can also be unit-tested.
   static List<FollowUpAlert> computeActiveAlerts(
     List<Map<String, dynamic>> snapshots, {
@@ -1072,6 +1106,7 @@ class AppState extends ChangeNotifier {
     Set<String> dismissedIds = const {},
   }) {
     final alerts = <FollowUpAlert>[];
+    final refNow = DateTime.fromMillisecondsSinceEpoch(nowMs);
     for (final p in snapshots) {
       final pid = (p['id'] ?? '').toString();
       final pname = (p['name'] ?? 'Patient').toString();
@@ -1099,6 +1134,37 @@ class AppState extends ChangeNotifier {
               dueAtMs: dueAtMs,
               remindBeforeMin: remindMin,
               createdBy: (item['by'] ?? '').toString(),
+            ));
+          }
+        }
+      }
+
+      // Overdue To-Do tasks (> 1 hour past due time)
+      final todos = p['todos'] as List<Map<String, dynamic>>? ?? const [];
+      for (final todo in todos) {
+        if (todo['done'] == true) continue;
+        final rawDue = (todo['due'] ?? '').toString().trim();
+        final dueAtMs = parseDueMs(rawDue, now: refNow);
+        if (dueAtMs == null) continue;
+        const oneHourMs = 3600000;
+        if (nowMs >= dueAtMs + oneHourMs &&
+            nowMs <= dueAtMs + 7 * 24 * oneHourMs) {
+          final todoId =
+              (todo['id'] ?? '${todo['createdAt']}_$dueAtMs').toString();
+          final alertId = 'todo_overdue_${pid}_$todoId';
+          if (!dismissedIds.contains(alertId)) {
+            final taskText = (todo['task'] ?? 'Pending task').toString();
+            final by = (todo['by'] ?? '').toString().trim();
+            final lateHrs = ((nowMs - dueAtMs) / oneHourMs).floor();
+            alerts.add(FollowUpAlert(
+              id: alertId,
+              patientId: pid,
+              patientName: 'Overdue To-Do · $pname',
+              note:
+                  '$taskText (late ${lateHrs}h+${by.isNotEmpty ? ' · by $by' : ''})',
+              dueAtMs: dueAtMs,
+              remindBeforeMin: 0,
+              createdBy: by,
             ));
           }
         }
@@ -1169,7 +1235,7 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    if (notificationsEnabled) {
+    if (notificationsEnabled && onDuty) {
       for (final alert in currentAlerts) {
         if (!_notifiedAlertIds.contains(alert.id)) {
           _notifiedAlertIds.add(alert.id);
@@ -1184,10 +1250,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _fireBrowserNotification(FollowUpAlert alert) async {
+    final isTodo = alert.id.startsWith('todo_overdue_');
     await web_platform.showBrowserNotification(
-      title: 'Follow Up · ${alert.patientName}',
-      body: '${alert.remainingText}: ${alert.note}',
-      tag: 'followup_${alert.id}',
+      title: isTodo ? alert.patientName : 'Follow Up · ${alert.patientName}',
+      body: isTodo ? alert.note : '${alert.remainingText}: ${alert.note}',
+      tag: isTodo ? alert.id : 'followup_${alert.id}',
     );
   }
 }

@@ -369,58 +369,86 @@ class AccountPage extends StatelessWidget {
     required bool selected,
   }) {
     final spec = paletteSpecFor(theme);
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => appState.setColorTheme(theme),
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: MC.surfaceOf(context),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? spec.primary : MC.borderOf(context),
-              width: selected ? 2.2 : 1,
-            ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => appState.setColorTheme(theme),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(
+          color: selected
+              ? spec.primary.withValues(alpha: MC.isDark(context) ? 0.16 : 0.06)
+              : MC.surfaceOf(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? spec.primary : MC.borderOf(context),
+            width: selected ? 2.2 : 1,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: spec.bg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: spec.border),
-                ),
-                child: Row(children: [
-                  CircleAvatar(radius: 7, backgroundColor: spec.primary),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Container(
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: spec.primary.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(4),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: spec.primary.withValues(alpha: 0.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 44,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: spec.bg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: spec.border),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 8,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [spec.sideTop, spec.sideBottom],
                       ),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
-                ]),
+                  Row(children: [
+                    CircleAvatar(radius: 6, backgroundColor: spec.primary),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Container(
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: spec.primary.withValues(alpha: 0.32),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(Icons.check_circle_rounded,
+                          size: 14, color: spec.primary),
+                  ]),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                theme.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? spec.primary : MC.textOf(context),
-                ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              theme.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? spec.primary : MC.textOf(context),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -474,72 +502,123 @@ class AccountPage extends StatelessWidget {
         final role = appState.currentRole;
         final accent = MC.accentOf(context);
         final muted = MC.mutedOf(context);
+        final spec = MC.activePalette();
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // 1. Profile card (matching screenshot #6)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: accent,
-                    child: Text(
-                      appState.currentInitial,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                      ),
+            // 1. Modern gradient hero profile card
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [spec.sideTop, spec.sideBottom],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: spec.primary.withValues(alpha: 0.28),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.2),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      width: 2,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          appState.currentUserName,
-                          style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w800),
+                  alignment: Alignment.center,
+                  child: Text(
+                    appState.currentInitial,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        appState.currentUserName,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
                         ),
-                        Text(u?.email ?? '',
-                            style: TextStyle(fontSize: 12, color: muted)),
-                        const SizedBox(height: 6),
-                        Wrap(spacing: 6, runSpacing: 4, children: [
-                          RoleBadge(role),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: MC.softAccentOf(context),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              appState.allDeptsAccess
-                                  ? 'All Depts'
-                                  : appState.accessibleDepartments
-                                      .map((d) => d.name)
-                                      .join(', '),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: accent,
-                              ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        u?.email ?? '',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 4, children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            role.label,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
                             ),
                           ),
-                        ]),
-                      ],
-                    ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            appState.allDeptsAccess
+                                ? 'All Depts'
+                                : appState.accessibleDepartments
+                                    .map((d) => d.name)
+                                    .join(', '),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ],
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _editName(context),
-                    icon: const Icon(Icons.edit_outlined, size: 15),
-                    label: const Text('Edit name'),
+                ),
+                IconButton.filledTonal(
+                  tooltip: 'Edit name',
+                  onPressed: () => _editName(context),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    foregroundColor: Colors.white,
                   ),
-                ]),
-              ),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+              ]),
             ),
             const SizedBox(height: 12),
 
@@ -736,25 +815,27 @@ class AccountPage extends StatelessWidget {
                         style: TextStyle(
                             fontWeight: FontWeight.w700, fontSize: 13)),
                     const SizedBox(height: 8),
-                    Row(children: [
-                      _themeSwatchCard(
-                        context: context,
-                        theme: AppColorTheme.emerald,
-                        selected: appState.colorTheme == AppColorTheme.emerald,
-                      ),
-                      const SizedBox(width: 8),
-                      _themeSwatchCard(
-                        context: context,
-                        theme: AppColorTheme.ocean,
-                        selected: appState.colorTheme == AppColorTheme.ocean,
-                      ),
-                      const SizedBox(width: 8),
-                      _themeSwatchCard(
-                        context: context,
-                        theme: AppColorTheme.violet,
-                        selected: appState.colorTheme == AppColorTheme.violet,
-                      ),
-                    ]),
+                    LayoutBuilder(builder: (context, constraints) {
+                      final cols = constraints.maxWidth >= 420 ? 3 : 2;
+                      final gap = 10.0;
+                      final cardW =
+                          (constraints.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final t in AppColorTheme.values)
+                            SizedBox(
+                              width: cardW,
+                              child: _themeSwatchCard(
+                                context: context,
+                                theme: t,
+                                selected: appState.colorTheme == t,
+                              ),
+                            ),
+                        ],
+                      );
+                    }),
                   ],
                 ),
               ),

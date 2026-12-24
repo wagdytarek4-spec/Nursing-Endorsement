@@ -213,11 +213,21 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
     'Ventolin',
     'Magnesium',
   ];
+  static const _quickFluids = [
+    'TPN',
+    'D10W',
+    'D5W',
+    '0.9% NaCl',
+    'Ringer',
+    'Intralipid',
+    'Aminoven',
+  ];
 
   List<String> _quickListForGroup(String groupKey) => switch (groupKey) {
         'Antibiotic' => _quickAbx,
         'Oral' => _quickOral,
         'Sessions' => _quickSessions,
+        'Fluids & TPN' => _quickFluids,
         _ => const [],
       };
 
@@ -1555,6 +1565,44 @@ class _InlineConsultantRoundsSectionState
     });
   }
 
+  void _convertToTodo(int roundIndex) {
+    final rounds = p.records('consultant_rounds');
+    if (roundIndex < 0 || roundIndex >= rounds.length) return;
+    final round = rounds[roundIndex];
+    final note = (round['note'] ?? '').toString().trim();
+    if (note.isEmpty) return;
+    final consultant = (round['consultant'] ?? '').toString().trim();
+    final now = DateTime.now();
+    final todos = p.records('todos');
+    todos.add({
+      'id': 'todo_${now.millisecondsSinceEpoch}',
+      'task': consultant.isNotEmpty ? '[$consultant] $note' : note,
+      'priority': 'Normal',
+      'due': '',
+      'done': false,
+      'fromRound': true,
+      'timestamp': _shortStamp(now),
+      'createdAt': now.millisecondsSinceEpoch,
+      'by': appState.currentUserName,
+    });
+    rounds[roundIndex]['convertedToTodo'] = true;
+    patientStore.updateFields(
+      p,
+      {
+        'todos': jsonEncode(todos),
+        'consultant_rounds': jsonEncode(rounds),
+      },
+      immediate: true,
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Converted consultant round to To-Do task.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = p.records('consultant_rounds');
@@ -1613,42 +1661,123 @@ class _InlineConsultantRoundsSectionState
         for (var i = items.length - 1; i >= 0; i--)
           Card(
             margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              onTap: widget.readOnly ? null : () => _openForm(editIdx: i),
-              title: Text(
-                (items[i]['note'] ?? '').toString(),
-                style: const TextStyle(fontWeight: FontWeight.w600),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: widget.readOnly
+                            ? null
+                            : () => _openForm(editIdx: i),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              (items[i]['note'] ?? '').toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if ((items[i]['consultant'] ?? '')
+                                    .toString()
+                                    .isNotEmpty)
+                                  '${items[i]['consultant']}',
+                                if ((items[i]['timestamp'] ?? '')
+                                    .toString()
+                                    .isNotEmpty)
+                                  '${items[i]['timestamp']}',
+                                if ((items[i]['by'] ?? '')
+                                    .toString()
+                                    .isNotEmpty)
+                                  'by ${items[i]['by']}',
+                              ].join(' · '),
+                              style: TextStyle(
+                                  fontSize: 12, color: MC.mutedOf(context)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (!widget.readOnly)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, size: 17),
+                          onPressed: () => _openForm(editIdx: i),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              size: 17, color: Colors.red),
+                          onPressed: () {
+                            final next = p.records('consultant_rounds')
+                              ..removeAt(i);
+                            patientStore.updateField(
+                              p,
+                              'consultant_rounds',
+                              jsonEncode(next),
+                              immediate: true,
+                            );
+                          },
+                        ),
+                      ]),
+                  ]),
+                  if (!widget.readOnly) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: items[i]['convertedToTodo'] == true
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16A34A)
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.check_circle_outline,
+                                      size: 15, color: Color(0xFF16A34A)),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Added to To-Do',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF16A34A),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : OutlinedButton.icon(
+                              onPressed: () => _convertToTodo(i),
+                              icon: const Icon(Icons.add_task_rounded, size: 16),
+                              label: const Text('Convert to To-Do task'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: MC.accentOf(context),
+                                side: BorderSide(
+                                  color: MC.accentOf(context)
+                                      .withValues(alpha: 0.45),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
+                ],
               ),
-              subtitle: Text([
-                if ((items[i]['consultant'] ?? '').toString().isNotEmpty)
-                  '${items[i]['consultant']}',
-                if ((items[i]['timestamp'] ?? '').toString().isNotEmpty)
-                  '${items[i]['timestamp']}',
-                if ((items[i]['by'] ?? '').toString().isNotEmpty)
-                  'by ${items[i]['by']}',
-              ].join(' · ')),
-              trailing: widget.readOnly
-                  ? null
-                  : Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 17),
-                        onPressed: () => _openForm(editIdx: i),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            size: 17, color: Colors.red),
-                        onPressed: () {
-                          final next = p.records('consultant_rounds')
-                            ..removeAt(i);
-                          patientStore.updateField(
-                            p,
-                            'consultant_rounds',
-                            jsonEncode(next),
-                            immediate: true,
-                          );
-                        },
-                      ),
-                    ]),
             ),
           ),
     ]);

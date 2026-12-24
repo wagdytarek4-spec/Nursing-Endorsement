@@ -808,6 +808,32 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     'UVC',
     'Other',
   ];
+  static const _commonResults = [
+    'No Growth',
+    'Pending',
+    'E. coli',
+    'Klebsiella pneumoniae',
+    'Pseudomonas aeruginosa',
+    'Acinetobacter baumannii',
+    'Staphylococcus aureus (MSSA)',
+    'MRSA',
+    'CONS (Coagulase-negative Staph)',
+    'Group B Streptococcus (GBS)',
+    'Enterococcus spp.',
+    'Candida albicans',
+    'Contaminated / Repeat',
+  ];
+
+  static int? _daysSinceCollection(String rawDate) {
+    final dt = AppState.parseDueMs(rawDate);
+    if (dt == null) return null;
+    final col = DateTime.fromMillisecondsSinceEpoch(dt);
+    final now = DateTime.now();
+    final diff = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(col.year, col.month, col.day))
+        .inDays;
+    return diff < 0 ? 0 : diff + 1; // Day 1 = collection day
+  }
 
   bool _formOpen = false;
   int? _editIndex;
@@ -881,28 +907,69 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
           if (items.isEmpty && !_formOpen)
             const Text('No data yet', style: TextStyle(color: MC.muted)),
           for (var i = items.length - 1; i >= 0; i--)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
-                  title: Text('${items[i]['type'] ?? 'Culture'} culture'),
-                  subtitle: Text(
-                    '${items[i]['date'] ?? ''}\n${items[i]['result'] ?? 'Pending'}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${items[i]['notes']}'}',
-                  ),
-                  isThreeLine: true,
-                  trailing: widget.readOnly
-                      ? null
-                      : _rowActions(
-                          onEdit: () => _openForm(editIndex: i),
-                          onDelete: () {
-                            final next = p.records('cultures')..removeAt(i);
-                            _saveRecs(p, 'cultures', next);
-                          },
+            Builder(builder: (_) {
+              final c = items[i];
+              final res = (c['result'] ?? 'Pending').toString().trim();
+              final isNoGrowth = res.toLowerCase().contains('no growth');
+              final isPending = res.isEmpty || res.toLowerCase() == 'pending';
+              final dayCount = _daysSinceCollection((c['date'] ?? '').toString());
+              final statusColor = isNoGrowth
+                  ? const Color(0xFF16A34A)
+                  : isPending
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFFDC2626);
+              final statusLabel = isNoGrowth
+                  ? 'No Growth (Normal)'
+                  : isPending
+                      ? 'Pending'
+                      : res;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  child: ListTile(
+                    onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                    title: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${c['type'] ?? 'Culture'} culture',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        if (dayCount != null)
+                          StatusChip(
+                            'Day $dayCount',
+                            MC.accentOf(context),
+                            icon: Icons.calendar_today,
+                          ),
+                        StatusChip(
+                          isNoGrowth
+                              ? 'Normal'
+                              : isPending
+                                  ? 'Pending'
+                                  : 'Growth',
+                          statusColor,
+                        ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      '${c['date'] ?? ''}\nResult: $statusLabel${(c['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${c['notes']}'}',
+                    ),
+                    isThreeLine: true,
+                    trailing: widget.readOnly
+                        ? null
+                        : _rowActions(
+                            onEdit: () => _openForm(editIndex: i),
+                            onDelete: () {
+                              final next = p.records('cultures')..removeAt(i);
+                              _saveRecs(p, 'cultures', next);
+                            },
+                          ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
           if (!widget.readOnly)
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -935,8 +1002,46 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
                           const SizedBox(height: 8),
                           TextField(
                             controller: _result,
-                            decoration:
-                                const InputDecoration(labelText: 'Result'),
+                            decoration: InputDecoration(
+                              labelText: 'Result (select or type)',
+                              hintText: 'No Growth (Normal) or organism',
+                              suffixIcon: PopupMenuButton<String>(
+                                tooltip: 'Common culture results',
+                                icon: const Icon(
+                                    Icons.arrow_drop_down_circle_outlined),
+                                onSelected: (val) =>
+                                    setState(() => _result.text = val),
+                                itemBuilder: (_) => [
+                                  for (final r in _commonResults)
+                                    PopupMenuItem(
+                                      value: r,
+                                      child: Row(children: [
+                                        Icon(
+                                          r == 'No Growth'
+                                              ? Icons.check_circle_outline
+                                              : r == 'Pending'
+                                                  ? Icons.hourglass_bottom
+                                                  : Icons.biotech_outlined,
+                                          size: 16,
+                                          color: r == 'No Growth'
+                                              ? const Color(0xFF16A34A)
+                                              : r == 'Pending'
+                                                  ? const Color(0xFFD97706)
+                                                  : const Color(0xFFDC2626),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            r == 'No Growth'
+                                                ? 'No Growth (Normal)'
+                                                : r,
+                                          ),
+                                        ),
+                                      ]),
+                                    ),
+                                ],
+                              ),
+                            ),
                             minLines: 2,
                             maxLines: 4,
                           ),
@@ -1400,7 +1505,10 @@ class _InlineFollowUpSectionState extends State<InlineFollowUpSection> {
       'note': noteVal,
       'timestamp': _editingItem?['timestamp'] ?? _formatFuStamp(now),
       'createdAt': _editingItem?['createdAt'] ?? now.millisecondsSinceEpoch,
-      'by': appState.currentUserName,
+      'by': (_editingItem?['by'] ?? '').toString().trim().isNotEmpty
+          ? _editingItem!['by']
+          : appState.currentUserName,
+      if (_editingItem != null) 'updatedBy': appState.currentUserName,
       'done': _editingItem?['done'] == true,
       if (_dueDateTime != null) 'dueAtMs': _dueDateTime!.millisecondsSinceEpoch,
       if (_dueDateTime != null) 'remindBeforeMin': _remindBeforeMin,
@@ -1724,7 +1832,10 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
       'done': _editingItem?['done'] == true,
       'timestamp': _editingItem?['timestamp'] ?? _formatFuStamp(now),
       'createdAt': _editingItem?['createdAt'] ?? now.millisecondsSinceEpoch,
-      'by': appState.currentUserName,
+      'by': (_editingItem?['by'] ?? '').toString().trim().isNotEmpty
+          ? _editingItem!['by']
+          : appState.currentUserName,
+      if (_editingItem != null) 'updatedBy': appState.currentUserName,
     };
     if (_editingList != null &&
         _editingIdx != null &&
@@ -1786,10 +1897,14 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
               final prio = (item['priority'] ?? 'Normal').toString();
               final pColor = todoPriorityColor(prio);
               final due = (item['due'] ?? '').toString().trim();
+              final dueMs = AppState.parseDueMs(due);
+              final isOverdue = !done &&
+                  dueMs != null &&
+                  DateTime.now().millisecondsSinceEpoch >= dueMs + 3600000;
               final by = (item['by'] ?? '').toString().trim();
               final sub = [
-                if (due.isNotEmpty) 'Due: $due',
-                if (by.isNotEmpty) 'by $by',
+                if (due.isNotEmpty) 'When: $due',
+                if (by.isNotEmpty) 'Recorded by: $by',
                 if ((item['timestamp'] ?? '').toString().isNotEmpty)
                   (item['timestamp'] ?? '').toString(),
               ].join(' · ');
@@ -1802,7 +1917,11 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                     child: Row(children: [
                       Container(
                         width: 4,
-                        color: done ? const Color(0xFF16A34A) : pColor,
+                        color: done
+                            ? const Color(0xFF16A34A)
+                            : isOverdue
+                                ? const Color(0xFFDC2626)
+                                : pColor,
                       ),
                       Expanded(
                         child: ListTile(
@@ -1842,6 +1961,18 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                               ),
                               if (!done && prio != 'Normal')
                                 StatusChip(prio, pColor),
+                              if (isOverdue)
+                                const StatusChip(
+                                  'Overdue >1h',
+                                  Color(0xFFDC2626),
+                                  icon: Icons.warning_amber_rounded,
+                                ),
+                              if (item['fromRound'] == true)
+                                const StatusChip(
+                                  'From Round',
+                                  Color(0xFF2563EB),
+                                  icon: Icons.medical_services_outlined,
+                                ),
                             ],
                           ),
                           subtitle: sub.isEmpty
@@ -1919,10 +2050,24 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                           const SizedBox(height: 8),
                           DatePickerTextField(
                             controller: _due,
-                            label: 'Due / time (optional)',
-                            hint: 'e.g. 22/12 18:00 or Night shift',
+                            label: 'When to do it (Date & time)',
+                            hint: 'Alert triggers automatically if >1h late',
                             includeTime: true,
                           ),
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Icon(Icons.person_outline,
+                                size: 15, color: MC.mutedOf(context)),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Recorded by: ${(_editingItem?['by'] ?? '').toString().trim().isNotEmpty ? _editingItem!['by'] : appState.currentUserName} (automatic)',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: MC.mutedOf(context),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ]),
                           const SizedBox(height: 10),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
