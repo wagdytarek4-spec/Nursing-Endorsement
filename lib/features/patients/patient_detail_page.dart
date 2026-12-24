@@ -35,7 +35,7 @@ const _tabs = [
 ];
 
 /// Consolidated main icon bar order including Ventilation, Connection, Feeding, and Event.
-const _primaryTabOrder = [0, 1, 17, 14, 3, 4, 8, 9, 10, 11, 12, 15, 16];
+const _primaryTabOrder = [0, 1, 17, 3, 4, 8, 9, 10, 11, 12, 15, 16];
 
 class PatientDetailPage extends StatefulWidget {
   final String patientId;
