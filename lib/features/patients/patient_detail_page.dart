@@ -568,40 +568,49 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                                     Stack(
                                       clipBehavior: Clip.none,
                                       children: [
-                                        Container(
-                                          width: 48,
-                                          height: 48,
+                                        AnimatedContainer(
+                                          duration:
+                                              const Duration(milliseconds: 180),
+                                          width: 50,
+                                          height: 50,
                                           decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: [
-                                                Color.lerp(_tabs[i].$3,
-                                                    Colors.white, 0.22)!,
-                                                _tabs[i].$3,
-                                              ],
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                            ),
+                                            color: tab == i
+                                                ? _tabs[i].$3
+                                                : _tabs[i].$3.withValues(
+                                                    alpha: MC.isDark(context)
+                                                        ? 0.24
+                                                        : 0.14,
+                                                  ),
                                             borderRadius:
-                                                BorderRadius.circular(15),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: _tabs[i]
-                                                    .$3
-                                                    .withValues(alpha: 0.30),
-                                                blurRadius: 7,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ],
-                                            border: tab == i
-                                                ? Border.all(
-                                                    color:
-                                                        MC.headingOf(context),
-                                                    width: 2.5,
-                                                  )
+                                                BorderRadius.circular(16),
+                                            boxShadow: tab == i
+                                                ? [
+                                                    BoxShadow(
+                                                      color: _tabs[i]
+                                                          .$3
+                                                          .withValues(
+                                                              alpha: 0.35),
+                                                      blurRadius: 10,
+                                                      offset:
+                                                          const Offset(0, 4),
+                                                    ),
+                                                  ]
                                                 : null,
+                                            border: Border.all(
+                                              color: tab == i
+                                                  ? _tabs[i].$3
+                                                  : _tabs[i].$3.withValues(
+                                                      alpha: 0.22),
+                                              width: tab == i ? 2.0 : 1.0,
+                                            ),
                                           ),
-                                          child: Icon(_tabs[i].$2,
-                                              color: Colors.white),
+                                          child: Icon(
+                                            _tabs[i].$2,
+                                            color: tab == i
+                                                ? Colors.white
+                                                : _tabs[i].$3,
+                                            size: 24,
+                                          ),
                                         ),
                                         if (pendingTodos > 0 && !_editTabsMode)
                                           Positioned(

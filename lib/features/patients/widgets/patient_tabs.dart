@@ -914,9 +914,128 @@ class PatientTabBody extends StatelessWidget {
     );
   }
 
+  Widget _quickHighlightTile({
+    required BuildContext context,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required String pill,
+    required int targetTab,
+  }) {
+    final muted = MC.mutedOf(context);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => onOpenTab(targetTab),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: MC.isDark(context) ? 0.22 : 0.13),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                pill,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _summary(BuildContext context) {
+    final photoDev = p.g('photo_devices').trim();
+    final photoTsb = p.g('photo_tsb').trim();
+    final photoCurve = p.g('photo_curve').trim();
+    final photoActive = photoDev.isNotEmpty && photoDev != 'Off';
+
+    final feedMilk = p.g('feed_milk').trim();
+    final feedAmt = p.g('feed_amount').trim();
+    final feedFreq = p.g('feed_freq').trim();
+    final feedRoute = p.g('feed_route').trim();
+    final planStep = p.g('feed_plan_step').trim();
+    final planEvery = p.g('feed_plan_every').trim();
+    final planTarget = p.g('feed_plan_target').trim();
+    final feedPill = [feedMilk, feedAmt, feedFreq]
+        .where((e) => e.isNotEmpty)
+        .join(' ');
+    final planSummary = [
+      if (feedRoute.isNotEmpty) feedRoute,
+      if (planStep.isNotEmpty) planStep,
+      if (planEvery.isNotEmpty) planEvery,
+      if (planTarget.isNotEmpty) 'Target $planTarget',
+    ].join(' · ');
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       DailyWeightCard(patient: p, readOnly: readOnly),
+      const SizedBox(height: 10),
+      _quickHighlightTile(
+        context: context,
+        icon: Icons.wb_sunny_outlined,
+        color: const Color(0xFF0284C7),
+        title: 'Phototherapy',
+        subtitle: [
+          if (photoTsb.isNotEmpty) 'TSB: $photoTsb mg/dL',
+          if (photoCurve.isNotEmpty) photoCurve,
+          if (photoTsb.isEmpty && photoCurve.isEmpty)
+            'Tap to record Photo devices & TSB curve',
+        ].join(' · '),
+        pill: photoActive ? photoDev : 'Off',
+        targetTab: 10,
+      ),
+      const SizedBox(height: 8),
+      _quickHighlightTile(
+        context: context,
+        icon: Icons.local_drink_outlined,
+        color: const Color(0xFFEA580C),
+        title: 'Feeding Plan',
+        subtitle: planSummary.isNotEmpty
+            ? planSummary
+            : 'Tap to set milk, route & advancement plan',
+        pill: feedPill.isNotEmpty ? feedPill : 'Not set',
+        targetTab: 11,
+      ),
       const SizedBox(height: 12),
       InlineProblemListCard(patient: p, readOnly: readOnly),
       const SizedBox(height: 12),

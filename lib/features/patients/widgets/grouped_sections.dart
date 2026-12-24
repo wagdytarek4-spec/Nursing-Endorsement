@@ -1788,51 +1788,86 @@ class _WeightTrendChart extends StatelessWidget {
   final List<Map<String, dynamic>> log;
   const _WeightTrendChart({required this.log});
 
+  String _fmtG(double g) {
+    final n = g.round();
+    final s = n.abs().toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
+      buf.write(s[i]);
+    }
+    return '${n < 0 ? '-' : ''}$buf g';
+  }
+
   @override
   Widget build(BuildContext context) {
     // Oldest -> newest for left-to-right trend chart
     final ordered = log.reversed.toList();
     final isDark = MC.isDark(context);
-    final bg = isDark ? const Color(0xFF131B2E) : const Color(0xFFF8F6FF);
+    final bg = isDark ? const Color(0xFF131B2E) : const Color(0xFFFAF9FE);
+    final latest = (ordered.last['weightG'] is num)
+        ? (ordered.last['weightG'] as num).toDouble()
+        : 0.0;
+    final prev = (ordered[ordered.length - 2]['weightG'] is num)
+        ? (ordered[ordered.length - 2]['weightG'] as num).toDouble()
+        : latest;
+    final delta = (latest - prev).round();
+    final deltaColor = delta >= 0
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
+    final deltaText = delta >= 0 ? '+${_fmtG(delta.toDouble())}' : _fmtG(delta.toDouble());
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: MC.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Text(
-              'Weight trend',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: MC.headingOf(context),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                'Daily Weight',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: MC.headingOf(context),
+                ),
               ),
-            ),
+              const SizedBox(height: 1),
+              Text(
+                'Trend: $deltaText (latest)',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: deltaColor,
+                ),
+              ),
+            ]),
             const Spacer(),
             const Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
             const SizedBox(width: 4),
             Text('Gain',
-                style: TextStyle(fontSize: 10, color: MC.mutedOf(context))),
-            const SizedBox(width: 8),
+                style: TextStyle(fontSize: 10.5, color: MC.mutedOf(context))),
+            const SizedBox(width: 9),
             const Icon(Icons.circle, size: 7, color: Color(0xFFDC2626)),
             const SizedBox(width: 4),
             Text('Loss',
-                style: TextStyle(fontSize: 10, color: MC.mutedOf(context))),
+                style: TextStyle(fontSize: 10.5, color: MC.mutedOf(context))),
           ]),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           SizedBox(
-            height: 115,
+            height: 145,
             width: double.infinity,
             child: CustomPaint(
               painter: _WeightChartPainter(
                 points: ordered,
                 labelColor: MC.textOf(context),
+                labelBg: MC.surfaceOf(context),
                 mutedColor: MC.mutedOf(context),
                 gridColor: MC.borderOf(context),
               ),
@@ -1847,15 +1882,28 @@ class _WeightTrendChart extends StatelessWidget {
 class _WeightChartPainter extends CustomPainter {
   final List<Map<String, dynamic>> points;
   final Color labelColor;
+  final Color labelBg;
   final Color mutedColor;
   final Color gridColor;
 
   _WeightChartPainter({
     required this.points,
     required this.labelColor,
+    required this.labelBg,
     required this.mutedColor,
     required this.gridColor,
   });
+
+  String _fmtShortG(double g) {
+    final n = g.round();
+    final s = n.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
+      buf.write(s[i]);
+    }
+    return '${buf}g';
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1869,24 +1917,25 @@ class _WeightChartPainter extends CustomPainter {
       minV -= 20;
       maxV += 20;
     } else {
-      final pad = (maxV - minV) * 0.2;
+      final pad = (maxV - minV) * 0.25;
       minV -= pad;
       maxV += pad;
     }
 
-    const leftPad = 18.0;
-    const rightPad = 18.0;
-    const topPad = 20.0;
-    const bottomPad = 22.0;
+    const leftPad = 24.0;
+    const rightPad = 24.0;
+    const topPad = 28.0;
+    const bottomPad = 24.0;
     final chartW = size.width - leftPad - rightPad;
     final chartH = size.height - topPad - bottomPad;
+    final baseY = topPad + chartH;
 
-    // Subtle horizontal grid lines
+    // Soft dashed horizontal grid lines
     final gridPaint = Paint()
-      ..color = gridColor
+      ..color = gridColor.withValues(alpha: 0.7)
       ..strokeWidth = 0.8;
-    for (var g = 0; g <= 2; g++) {
-      final y = topPad + (chartH * g / 2);
+    for (var g = 0; g <= 3; g++) {
+      final y = topPad + (chartH * g / 3);
       canvas.drawLine(Offset(leftPad, y), Offset(size.width - rightPad, y), gridPaint);
     }
 
@@ -1900,33 +1949,55 @@ class _WeightChartPainter extends CustomPainter {
     const gainColor = Color(0xFF16A34A);
     const lossColor = Color(0xFFDC2626);
 
+    // Smooth cubic Bézier curve segments + translucent vertical area fills
     for (var i = 1; i < values.length; i++) {
       final p1 = posFor(i - 1);
       final p2 = posFor(i);
+      final cx = (p1.dx + p2.dx) / 2;
       final segColor = values[i] >= values[i - 1] ? gainColor : lossColor;
+
+      final areaPath = Path()
+        ..moveTo(p1.dx, baseY)
+        ..lineTo(p1.dx, p1.dy)
+        ..cubicTo(cx, p1.dy, cx, p2.dy, p2.dx, p2.dy)
+        ..lineTo(p2.dx, baseY)
+        ..close();
+
+      final areaPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            segColor.withValues(alpha: 0.22),
+            segColor.withValues(alpha: 0.01),
+          ],
+        ).createShader(Rect.fromLTWH(p1.dx, topPad, p2.dx - p1.dx, chartH));
+      canvas.drawPath(areaPath, areaPaint);
+
+      final curvePath = Path()
+        ..moveTo(p1.dx, p1.dy)
+        ..cubicTo(cx, p1.dy, cx, p2.dy, p2.dx, p2.dy);
       final linePaint = Paint()
         ..color = segColor
-        ..strokeWidth = 2.6
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
         ..strokeCap = StrokeCap.round;
-      canvas.drawLine(p1, p2, linePaint);
+      canvas.drawPath(curvePath, linePaint);
     }
 
+    // Crisp dots, pill value badges, and short DD/MM dates
     for (var i = 0; i < values.length; i++) {
       final pt = posFor(i);
       final dotColor = i == 0
           ? const Color(0xFF7C3AED)
           : (values[i] >= values[i - 1] ? gainColor : lossColor);
-      canvas.drawCircle(pt, 4.5, Paint()..color = dotColor);
-      canvas.drawCircle(
-        pt,
-        2.0,
-        Paint()..color = Colors.white,
-      );
+      canvas.drawCircle(pt, 5.5, Paint()..color = Colors.white);
+      canvas.drawCircle(pt, 3.8, Paint()..color = dotColor);
 
-      // Value label above dot
+      // Pill label above point
       final valPainter = TextPainter(
         text: TextSpan(
-          text: '${values[i].round()}',
+          text: _fmtShortG(values[i]),
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: FontWeight.w700,
@@ -1935,10 +2006,24 @@ class _WeightChartPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      valPainter.paint(
-        canvas,
-        Offset(pt.dx - valPainter.width / 2, pt.dy - valPainter.height - 5),
+      final pillW = valPainter.width + 10;
+      final pillH = valPainter.height + 4;
+      final rawLeft = pt.dx - pillW / 2;
+      final pillLeft = rawLeft.clamp(2.0, size.width - pillW - 2.0);
+      final pillTop = (pt.dy - pillH - 8).clamp(0.0, baseY - pillH);
+      final rrect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(pillLeft, pillTop, pillW, pillH),
+        const Radius.circular(6),
       );
+      canvas.drawRRect(rrect, Paint()..color = labelBg);
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..color = gridColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
+      valPainter.paint(canvas, Offset(pillLeft + 5, pillTop + 2));
 
       // Short date below axis
       final rawDate = (points[i]['date'] ?? '').toString();
@@ -1947,13 +2032,17 @@ class _WeightChartPainter extends CustomPainter {
       final datePainter = TextPainter(
         text: TextSpan(
           text: shortDate,
-          style: TextStyle(fontSize: 9, color: mutedColor),
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w500,
+            color: mutedColor,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       datePainter.paint(
         canvas,
-        Offset(pt.dx - datePainter.width / 2, size.height - bottomPad + 5),
+        Offset(pt.dx - datePainter.width / 2, baseY + 6),
       );
     }
   }

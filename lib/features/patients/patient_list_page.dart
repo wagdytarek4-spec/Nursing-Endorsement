@@ -287,6 +287,7 @@ class _PatientListPageState extends State<PatientListPage> {
     required int pendingTodos,
     required int babiesWithTodos,
     required String unitWord,
+    required List<String> previewTasks,
   }) {
     final muted = MC.mutedOf(context);
     return InkWell(
@@ -300,76 +301,106 @@ class _PatientListPageState extends State<PatientListPage> {
       child: Card(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF9368F7), Color(0xFF6D28D9)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(13),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF6D28D9).withValues(alpha: 0.28),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.checklist_rounded,
-                color: Colors.white,
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'To Do',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: MC.textOf(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF9368F7), Color(0xFF6D28D9)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: BorderRadius.circular(13),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF6D28D9).withValues(alpha: 0.28),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    pendingTodos > 0
-                        ? '$pendingTodos pending · $babiesWithTodos $unitWord'
-                        : 'All caught up · tap to view',
-                    style: TextStyle(fontSize: 12, color: muted),
+                  child: const Icon(
+                    Icons.checklist_rounded,
+                    color: Colors.white,
+                    size: 24,
                   ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-              decoration: BoxDecoration(
-                color: pendingTodos > 0
-                    ? MC.violet
-                    : const Color(0xFF16A34A).withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                '$pendingTodos',
-                style: TextStyle(
-                  color: pendingTodos > 0
-                      ? Colors.white
-                      : const Color(0xFF16A34A),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'To Do',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: MC.textOf(context),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        pendingTodos > 0
+                            ? '$pendingTodos pending · $babiesWithTodos $unitWord'
+                            : 'All caught up · tap to view',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: pendingTodos > 0
+                        ? MC.violet
+                        : const Color(0xFF16A34A).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                  '$pendingTodos',
+                  style: TextStyle(
+                    color: pendingTodos > 0
+                        ? Colors.white
+                        : const Color(0xFF16A34A),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, color: muted),
-          ]),
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right_rounded, color: muted),
+              ]),
+              if (previewTasks.isNotEmpty) ...[
+                const Divider(height: 16),
+                for (final line in previewTasks)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(children: [
+                      Icon(Icons.check_box_outline_blank_rounded,
+                          size: 15, color: MC.accentOf(context)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: MC.textOf(context),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -403,11 +434,22 @@ class _PatientListPageState extends State<PatientListPage> {
 
         var pendingTodosTotal = 0;
         var babiesWithTodos = 0;
+        final previewTasks = <String>[];
         for (final p in activePatients) {
-          final cnt = p.records('todos').where((t) => t['done'] != true).length;
-          if (cnt > 0) {
-            pendingTodosTotal += cnt;
+          final pendingList =
+              p.records('todos').where((t) => t['done'] != true).toList();
+          if (pendingList.isNotEmpty) {
+            pendingTodosTotal += pendingList.length;
             babiesWithTodos++;
+            for (final t in pendingList) {
+              if (previewTasks.length < 2) {
+                final task = (t['task'] ?? '').toString().trim();
+                final bed = p.g('bed').trim();
+                if (task.isNotEmpty) {
+                  previewTasks.add(bed.isNotEmpty ? 'B$bed · $task' : task);
+                }
+              }
+            }
           }
         }
 
@@ -711,14 +753,21 @@ class _PatientListPageState extends State<PatientListPage> {
                     color: MC.accentOf(context).withValues(alpha: 0.16),
                   ),
                 ),
-                child: Text(
-                  appState.currentMotivationalMessage,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: MC.headingOf(context),
-                    fontWeight: FontWeight.w500,
+                child: Row(children: [
+                  Icon(Icons.nights_stay_outlined,
+                      size: 18, color: MC.accentOf(context)),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      appState.currentMotivationalMessage,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: MC.headingOf(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
+                ]),
               ),
             ],
 
@@ -730,6 +779,7 @@ class _PatientListPageState extends State<PatientListPage> {
               pendingTodos: pendingTodosTotal,
               babiesWithTodos: babiesWithTodos,
               unitWord: unitWord,
+              previewTasks: previewTasks,
             ),
 
             // ---- Search + New case pill row ----
