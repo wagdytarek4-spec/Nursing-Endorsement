@@ -733,10 +733,10 @@ class _InlineImagingSectionState extends State<InlineImagingSection> {
                             ),
                           ]),
                           const SizedBox(height: 8),
-                          TextField(
+                          DatePickerTextField(
                             controller: _date,
-                            decoration:
-                                const InputDecoration(labelText: 'Date / time'),
+                            label: 'Date / time',
+                            includeTime: true,
                           ),
                           const SizedBox(height: 8),
                           TextField(
@@ -927,10 +927,10 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
                             },
                           ),
                           const SizedBox(height: 8),
-                          TextField(
+                          DatePickerTextField(
                             controller: _date,
-                            decoration: const InputDecoration(
-                                labelText: 'Collection date / time'),
+                            label: 'Collection date / time',
+                            includeTime: true,
                           ),
                           const SizedBox(height: 8),
                           TextField(
@@ -1118,10 +1118,10 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
                           const SizedBox(height: 8),
                           Row(children: [
                             Expanded(
-                              child: TextField(
+                              child: DatePickerTextField(
                                 controller: _date,
-                                decoration: const InputDecoration(
-                                    labelText: 'Date / time'),
+                                label: 'Date / time',
+                                includeTime: true,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1293,10 +1293,10 @@ class _InlineEventSectionState extends State<InlineEventSection> {
                                 labelText: 'Event / observation'),
                           ),
                           const SizedBox(height: 8),
-                          TextField(
+                          DatePickerTextField(
                             controller: _date,
-                            decoration:
-                                const InputDecoration(labelText: 'Date / time'),
+                            label: 'Date / time',
+                            includeTime: true,
                           ),
                           const SizedBox(height: 8),
                           TextField(
@@ -1917,12 +1917,11 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          TextField(
+                          DatePickerTextField(
                             controller: _due,
-                            decoration: const InputDecoration(
-                              labelText: 'Due / time (optional)',
-                              hintText: 'e.g. 22/12 18:00 or Night shift',
-                            ),
+                            label: 'Due / time (optional)',
+                            hint: 'e.g. 22/12 18:00 or Night shift',
+                            includeTime: true,
                           ),
                           const SizedBox(height: 10),
                           Row(

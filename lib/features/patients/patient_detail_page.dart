@@ -156,9 +156,38 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               _dialogField(p, 'mrn', 'MRN'),
               _dialogField(p, 'consultant', 'Consultant'),
               _dialogField(p, 'sex', 'Sex'),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: const [
+                  '',
+                  'A+',
+                  'A-',
+                  'B+',
+                  'B-',
+                  'AB+',
+                  'AB-',
+                  'O+',
+                  'O-',
+                ].contains(p.g('abo'))
+                    ? p.g('abo')
+                    : '',
+                decoration: const InputDecoration(labelText: 'ABO / Blood Group'),
+                items: const ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+                    .map(
+                      (g) => DropdownMenuItem(
+                        value: g,
+                        child: Text(g.isEmpty ? 'Not recorded' : g),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  patientStore.updateField(p, 'abo', v ?? '', immediate: true);
+                },
+              ),
+              const SizedBox(height: 10),
               _dialogField(p, 'ga', 'GA', hint: 'e.g. 33 wk'),
-              _dialogDateField(p, 'birth_date', 'Birth Date'),
-              _dialogDateField(p, 'admission_date', 'Admission Date'),
+              _dialogDateField(p, 'birth_date', 'Birth Date & Time'),
+              _dialogDateField(p, 'admission_date', 'Admission Date & Time'),
               _dialogField(p, 'age', 'Age', hint: 'e.g. 9d 15h'),
               _dialogField(p, 'weight', 'Weight', hint: 'e.g. 1230 g'),
               _dialogField(p, 'birth_weight', 'Birth Weight', hint: 'e.g. 1100 g'),
@@ -185,7 +214,8 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
       child: DatePickerTextField(
         controller: ctrl,
         label: label,
-        hint: 'DD/MM/YYYY',
+        hint: 'YYYY-MM-DD HH:MM',
+        includeTime: true,
         onPicked: () =>
             patientStore.updateField(p, key, ctrl.text.trim(), immediate: true),
       ),
@@ -750,7 +780,14 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(p.g('name')),
+            title: Text(
+              appState.departmentName(p.deptId),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: MC.mutedOf(context),
+              ),
+            ),
             actions: [
               Center(child: _saveStatusBadge()),
               IconButton(
@@ -984,6 +1021,13 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                       runSpacing: 8,
                       children: [
                         SizedBox(width: w, child: _miniTextBox('Sex', p.g('sex'))),
+                        SizedBox(
+                          width: w,
+                          child: _miniTextBox(
+                            'ABO',
+                            p.g('abo'),
+                          ),
+                        ),
                         SizedBox(width: w, child: _miniTextBox('GA', p.g('ga'))),
                         SizedBox(
                           width: w,

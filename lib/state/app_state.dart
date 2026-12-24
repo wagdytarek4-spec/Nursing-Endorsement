@@ -55,6 +55,15 @@ class AppState extends ChangeNotifier {
   static const _soundsEnabledKey = 'pref_sounds_enabled';
   static const _kindWordsKey = 'pref_kind_words_enabled';
   static const _geminiKeyPref = 'pref_gemini_api_key';
+  static const _onDutyPrefKey = 'pref_on_duty';
+
+  static const List<String> _motivationalMessages = [
+    'You are doing amazing work today. Every small check keeps a baby safer.',
+    'Deep breath — stay focused, stay hydrated, and take pride in your care.',
+    'Your team is lucky to have you on shift. One step at a time!',
+    'Gentle hands, sharp mind — thank you for everything you do for these babies.',
+    'Hard shifts pass, and the difference you make stays forever.',
+  ];
   static const List<String> defaultLabNames = [
     'Hb',
     'HCT',
@@ -91,6 +100,8 @@ class AppState extends ChangeNotifier {
   bool notificationsEnabled = true;
   bool soundsEnabled = true;
   bool kindWordsEnabled = true;
+  bool onDuty = true;
+  bool _motivationSentThisSession = false;
   String geminiApiKey = '';
   bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
   String _lastDayKey = '';
@@ -144,6 +155,7 @@ class AppState extends ChangeNotifier {
       notificationsEnabled = _prefs!.getBool(_notifEnabledKey) ?? true;
       soundsEnabled = _prefs!.getBool(_soundsEnabledKey) ?? true;
       kindWordsEnabled = _prefs!.getBool(_kindWordsKey) ?? true;
+      onDuty = _prefs!.getBool(_onDutyPrefKey) ?? true;
       geminiApiKey = _prefs!.getString(_geminiKeyPref) ?? '';
     } catch (_) {}
     _lastDayKey = _todayIso();
@@ -210,6 +222,66 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setBool(_kindWordsKey, enabled);
     } catch (_) {}
+  }
+
+  Future<void> setOnDuty(bool value) async {
+    onDuty = value;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_onDutyPrefKey, value);
+    } catch (_) {}
+    if (value && notificationsEnabled && kindWordsEnabled) {
+      unawaited(sendMotivationalNotification(force: true));
+    }
+  }
+
+  String get currentMotivationalMessage {
+    final dayIdx = DateTime.now().day % _motivationalMessages.length;
+    return _motivationalMessages[dayIdx];
+  }
+
+  Future<void> sendMotivationalNotification({bool force = false}) async {
+    if (!notificationsEnabled || !kindWordsEnabled) return;
+    if (!force && _motivationSentThisSession) return;
+    _motivationSentThisSession = true;
+    final msg = currentMotivationalMessage;
+    await web_platform.showBrowserNotification(
+      title: 'Good shift, $currentUserName',
+      body: msg,
+      tag: 'motivation_${DateTime.now().day}',
+    );
+  }
+
+  void notifyRemoteChange({
+    required String patientId,
+    required String patientName,
+    required String fieldLabel,
+    required String editorName,
+    required int atMs,
+  }) {
+    if (!onDuty || !notificationsEnabled) return;
+    final alertId = 'chg_${patientId}_${fieldLabel}_$atMs';
+    if (_notifiedAlertIds.contains(alertId)) return;
+    _notifiedAlertIds.add(alertId);
+    _saveLocalNotified();
+
+    final alert = FollowUpAlert(
+      id: alertId,
+      patientId: patientId,
+      patientName: patientName,
+      note: '$editorName updated $fieldLabel',
+      dueAtMs: atMs,
+      remindBeforeMin: 0,
+      createdBy: editorName,
+    );
+    activeAlerts = [alert, ...activeAlerts.take(24)];
+    notifyListeners();
+    unawaited(web_platform.showBrowserNotification(
+      title: '$patientName · $fieldLabel',
+      body: 'Updated by $editorName',
+      tag: 'change_$patientId',
+    ));
   }
 
   Future<void> setGeminiApiKey(String key) async {

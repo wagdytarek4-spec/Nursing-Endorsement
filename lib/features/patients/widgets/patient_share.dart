@@ -16,6 +16,7 @@ String buildPatientShareSummary(Patient p) {
 
   final meta = <String>[
     if (p.g('mrn').trim().isNotEmpty) 'MRN: ${p.g('mrn').trim()}',
+    if (p.g('abo').trim().isNotEmpty) 'ABO: ${p.g('abo').trim()}',
     if (p.g('age').trim().isNotEmpty) 'Age: ${p.g('age').trim()}',
     if (p.g('ga').trim().isNotEmpty) 'GA: ${p.g('ga').trim()}',
     if (computeNeonatalAge(p) != null)

@@ -457,12 +457,28 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                   label: Text('Date: $currentDay'),
                 ),
                 SizedBox(
-                  width: 120,
+                  width: 145,
                   child: TextField(
                     controller: _dayTimeCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Time',
                       hintText: 'HH:MM',
+                      suffixIcon: IconButton(
+                        tooltip: 'Pick time',
+                        icon: const Icon(Icons.access_time, size: 18),
+                        onPressed: () async {
+                          final picked = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.now(),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _dayTimeCtrl.text =
+                                  '${picked.hour.toString().padLeft(2, "0")}:${picked.minute.toString().padLeft(2, "0")}';
+                            });
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -575,10 +591,11 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                 ),
               ),
               SizedBox(
-                width: 190,
-                child: TextField(
+                width: 210,
+                child: DatePickerTextField(
                   controller: _singleDateCtrl,
-                  decoration: const InputDecoration(labelText: 'Date / time'),
+                  label: 'Date / time',
+                  includeTime: true,
                 ),
               ),
             ]),
@@ -673,10 +690,11 @@ class _LabSheetSectionState extends State<LabSheetSection> {
                 ),
               ),
               SizedBox(
-                width: 200,
-                child: TextField(
+                width: 220,
+                child: DatePickerTextField(
                   controller: _cellDateCtrl,
-                  decoration: const InputDecoration(labelText: 'Date / time'),
+                  label: 'Date / time',
+                  includeTime: true,
                 ),
               ),
             ]),

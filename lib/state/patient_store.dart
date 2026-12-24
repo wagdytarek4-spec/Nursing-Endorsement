@@ -280,6 +280,13 @@ class PatientStore extends ChangeNotifier {
   /// pending or in-flight field edits so concurrent updates never clobber typing.
   @visibleForTesting
   void applyRemoteSnapshot(List<Patient> incoming) {
+    final wasLoaded = loaded;
+    final prevMetaByPatient = <String, Map<String, FieldMeta>>{
+      for (final old in items) old.id: Map<String, FieldMeta>.from(old.meta),
+    };
+    final prevIds = items.map((e) => e.id).toSet();
+    final selfUid = _currentUidProvider();
+
     for (final p in incoming) {
       final inFlight = _inFlightFields[p.id];
       if (inFlight != null && inFlight.isNotEmpty) {
@@ -288,6 +295,40 @@ class PatientStore extends ChangeNotifier {
       final pending = _pendingFields[p.id];
       if (pending != null && pending.isNotEmpty) {
         p.data.addAll(pending);
+      }
+
+      // Emit real-time change notifications only after initial load when On Duty is active.
+      if (wasLoaded && reminderSyncCallback == null && appState.onDuty) {
+        final pname = p.g('name').trim().isEmpty ? 'Patient' : p.g('name').trim();
+        if (!prevIds.contains(p.id)) {
+          final createdByUid = p.meta.values.isNotEmpty ? p.meta.values.first.byUid : '';
+          final createdBy = p.meta.values.isNotEmpty ? p.meta.values.first.by : 'Team';
+          if (createdByUid.isNotEmpty && createdByUid != selfUid) {
+            appState.notifyRemoteChange(
+              patientId: p.id,
+              patientName: pname,
+              fieldLabel: 'New case added',
+              editorName: createdBy,
+              atMs: DateTime.now().millisecondsSinceEpoch,
+            );
+          }
+        } else {
+          final oldMeta = prevMetaByPatient[p.id] ?? const {};
+          for (final entry in p.meta.entries) {
+            final fm = entry.value;
+            final prevAt = oldMeta[entry.key]?.at ?? 0;
+            if (fm.at > prevAt && fm.byUid.isNotEmpty && fm.byUid != selfUid) {
+              appState.notifyRemoteChange(
+                patientId: p.id,
+                patientName: pname,
+                fieldLabel: auditFieldLabel(entry.key),
+                editorName: fm.by.isEmpty ? 'Team' : fm.by,
+                atMs: fm.at,
+              );
+              break;
+            }
+          }
+        }
       }
     }
     items = incoming;

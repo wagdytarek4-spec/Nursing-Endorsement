@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/clinical/clinical_alerts.dart';
@@ -28,12 +29,36 @@ class _PatientListPageState extends State<PatientListPage> {
   String? _statusFilter;
   bool _alertsOnly = false;
   _PatientSort _sort = _PatientSort.consultant;
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
 
   @override
   void initState() {
     super.initState();
     if (!patientStore.loaded) patientStore.load();
+    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      appState.sendMotivationalNotification();
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  String _formatLiveDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  String _formatLiveTime(DateTime d) {
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    final ampm = d.hour >= 12 ? 'PM' : 'AM';
+    return '$h:$m $ampm';
   }
 
   String _greeting() {
@@ -51,7 +76,10 @@ class _PatientListPageState extends State<PatientListPage> {
     final ga = TextEditingController();
     final weight = TextEditingController();
     final birthDate = TextEditingController();
+    final admDate = TextEditingController(text: formatIsoDateTime(DateTime.now()));
     String status = 'Stable';
+    String abo = '';
+    const aboOptions = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
     final deptName = appState.selectedDeptName;
     final isNicu = appState.selectedDeptId == AppState.defaultDeptId;
 
@@ -133,10 +161,32 @@ class _PatientListPageState extends State<PatientListPage> {
                 ),
               ]),
               const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: abo,
+                decoration: const InputDecoration(
+                    labelText: 'ABO / Blood Group (Admission)'),
+                items: [
+                  for (final g in aboOptions)
+                    DropdownMenuItem(
+                      value: g,
+                      child: Text(g.isEmpty ? 'Not recorded' : g),
+                    ),
+                ],
+                onChanged: (v) => abo = v ?? '',
+              ),
+              const SizedBox(height: 10),
               DatePickerTextField(
                 controller: birthDate,
-                label: 'Birth Date (DD/MM/YYYY)',
-                hint: 'DD/MM/YYYY',
+                label: 'Birth Date & Time',
+                hint: 'YYYY-MM-DD HH:MM',
+                includeTime: true,
+              ),
+              const SizedBox(height: 10),
+              DatePickerTextField(
+                controller: admDate,
+                label: 'Admission Date & Time',
+                hint: 'YYYY-MM-DD HH:MM',
+                includeTime: true,
               ),
             ]),
           ),
@@ -161,6 +211,7 @@ class _PatientListPageState extends State<PatientListPage> {
     final gaVal = ga.text.trim();
     final weightVal = weight.text.trim();
     final birthVal = birthDate.text.trim();
+    final admVal = admDate.text.trim();
     name.dispose();
     bed.dispose();
     mrn.dispose();
@@ -168,6 +219,7 @@ class _PatientListPageState extends State<PatientListPage> {
     ga.dispose();
     weight.dispose();
     birthDate.dispose();
+    admDate.dispose();
 
     if (ok == true && nameVal.isNotEmpty) {
       await patientStore.add({
@@ -176,9 +228,11 @@ class _PatientListPageState extends State<PatientListPage> {
         'mrn': mrnVal,
         'consultant': docVal,
         'status': status,
+        if (abo.isNotEmpty) 'abo': abo,
         if (gaVal.isNotEmpty) 'ga': gaVal,
         if (weightVal.isNotEmpty) 'weight': weightVal,
         if (birthVal.isNotEmpty) 'birth_date': birthVal,
+        if (admVal.isNotEmpty) 'admission_date': admVal,
         'deptId': appState.selectedDeptId,
       });
     }
@@ -452,6 +506,130 @@ class _PatientListPageState extends State<PatientListPage> {
                 ]),
               ),
 
+            // ---- Live Clock / Date + On Duty Toggle ----
+            Card(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.access_time_rounded,
+                          size: 17, color: accent),
+                      const SizedBox(width: 6),
+                      Text(
+                        _formatLiveTime(_now),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          color: MC.headingOf(context),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _formatLiveDate(_now),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: mutedColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ]),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(
+                        appState.onDuty
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_off_outlined,
+                        size: 16,
+                        color: appState.onDuty
+                            ? const Color(0xFF16A34A)
+                            : mutedColor,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'On Duty',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: appState.onDuty
+                              ? const Color(0xFF16A34A)
+                              : mutedColor,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: MC.softAccentOf(context),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () async {
+                              if (!appState.onDuty) {
+                                await appState.requestNotificationPermission();
+                                await appState.setOnDuty(true);
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: appState.onDuty
+                                    ? const Color(0xFF16A34A)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                'On',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: appState.onDuty
+                                      ? Colors.white
+                                      : mutedColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => appState.setOnDuty(false),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: !appState.onDuty
+                                    ? const Color(0xFFDC2626)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                'Off',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: !appState.onDuty
+                                      ? Colors.white
+                                      : mutedColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // ---- Greeting Header (matching screenshot) ----
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -534,7 +712,7 @@ class _PatientListPageState extends State<PatientListPage> {
                   ),
                 ),
                 child: Text(
-                  'Have a smooth shift, ${appState.currentUserName}. Stay hydrated and double-check critical alerts.',
+                  appState.currentMotivationalMessage,
                   style: TextStyle(
                     fontSize: 12.5,
                     color: MC.headingOf(context),
@@ -1039,6 +1217,12 @@ class _PatientCard extends StatelessWidget {
                                   ],
                                 ),
                               ),
+                              if (p.g('abo').trim().isNotEmpty)
+                                StatusChip(
+                                  'ABO ${p.g('abo').trim()}',
+                                  const Color(0xFFDC2626),
+                                  icon: Icons.bloodtype_outlined,
+                                ),
                               if (pendingTodos > 0)
                                 StatusChip(
                                   '$pendingTodos To Do',

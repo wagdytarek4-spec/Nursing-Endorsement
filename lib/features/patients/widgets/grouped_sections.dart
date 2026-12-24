@@ -180,21 +180,46 @@ class GroupedMedicationsTab extends StatefulWidget {
 class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
   static const _groups = [
     ('Antibiotics', 'Antibiotic', 'No antibiotics.'),
+    ('Oral medications', 'Oral', 'No oral medications.'),
+    ('Nebulizers / Sessions', 'Sessions', 'No nebulizer sessions.'),
     ('Inotropes', 'Inotrope', 'No inotropes.'),
     ('Other medications', 'Other', 'No other medications.'),
     ('Fluids & TPN', 'Fluids & TPN', 'No IV fluids or TPN.'),
   ];
   static const _routes = ['IV', 'Oral', 'Nebulizer', 'Infusion', 'TPN'];
   static const _quickAbx = [
+    'Unasyn',
+    'Garamycin',
+    'Vancomycin',
+    'Maxipime',
+    'Dalacin',
+    'Linezolid',
     'Ampicillin',
     'Gentamicin',
     'Cefotaxime',
-    'Vancomycin',
     'Meropenem',
     'Flagyl',
     'Unictam',
-    'Garamycin',
   ];
+  static const _quickOral = [
+    'Gastric',
+    'Gaviscon',
+    'Nexium',
+    'Vidrop',
+  ];
+  static const _quickSessions = [
+    'Pulmicort',
+    'Atrovent',
+    'Ventolin',
+    'Magnesium',
+  ];
+
+  List<String> _quickListForGroup(String groupKey) => switch (groupKey) {
+        'Antibiotic' => _quickAbx,
+        'Oral' => _quickOral,
+        'Sessions' => _quickSessions,
+        _ => const [],
+      };
 
   String? _openGroup;
   int? _editIndex;
@@ -218,6 +243,8 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
   String _classifyGroup(Map<String, dynamic> m) {
     final g = (m['group'] ?? '').toString().trim();
     if (g == 'Antibiotic' ||
+        g == 'Oral' ||
+        g == 'Sessions' ||
         g == 'Inotrope' ||
         g == 'Other' ||
         g == 'Fluids & TPN') {
@@ -231,6 +258,14 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
         name.contains('cef') ||
         name.contains('penem')) {
       return 'Antibiotic';
+    }
+    if (_quickSessions.any((s) => name.contains(s.toLowerCase())) ||
+        cat.contains('neb')) {
+      return 'Sessions';
+    }
+    if (_quickOral.any((o) => name.contains(o.toLowerCase())) ||
+        cat.contains('oral')) {
+      return 'Oral';
     }
     if (name.contains('dopa') ||
         name.contains('dobut') ||
@@ -263,7 +298,16 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
       _start.text = (existing?['start'] ?? _todayIso()).toString();
       _stop.text = (existing?['stop'] ?? '').toString();
       final rawRoute = (existing?['route'] ?? '').toString();
-      _route = _routes.contains(rawRoute) ? rawRoute : 'IV';
+      if (_routes.contains(rawRoute)) {
+        _route = rawRoute;
+      } else {
+        _route = switch (groupKey) {
+          'Oral' => 'Oral',
+          'Sessions' => 'Nebulizer',
+          'Fluids & TPN' => 'TPN',
+          _ => 'IV',
+        };
+      }
     });
   }
 
@@ -454,12 +498,12 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
       context,
       title: _editIndex == null ? 'Add $groupKey' : 'Edit $groupKey',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (groupKey == 'Antibiotic' && _editIndex == null) ...[
+        if (_quickListForGroup(groupKey).isNotEmpty && _editIndex == null) ...[
           Wrap(spacing: 6, runSpacing: 4, children: [
-            for (final a in _quickAbx)
+            for (final item in _quickListForGroup(groupKey))
               ActionChip(
-                label: Text(a, style: const TextStyle(fontSize: 11.5)),
-                onPressed: () => setState(() => _name.text = a),
+                label: Text(item, style: const TextStyle(fontSize: 11.5)),
+                onPressed: () => setState(() => _name.text = item),
               ),
           ]),
           const SizedBox(height: 8),
@@ -888,10 +932,10 @@ class _GroupedImagingTabState extends State<GroupedImagingTab> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: TextField(
+                          child: DatePickerTextField(
                             controller: _date,
-                            decoration:
-                                const InputDecoration(labelText: 'Date / time'),
+                            label: 'Date / time',
+                            includeTime: true,
                           ),
                         ),
                       ]),
@@ -1226,8 +1270,12 @@ class _DailyWeightCardState extends State<DailyWeightCard> {
                     )
                   : const SizedBox.shrink(),
             ),
+            if (log.length >= 2) ...[
+              const SizedBox(height: 12),
+              _WeightTrendChart(log: log),
+            ],
             if (log.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               InkWell(
                 onTap: () => setState(() => _showHistory = !_showHistory),
                 child: Padding(
@@ -1605,4 +1653,182 @@ class _InlineConsultantRoundsSectionState
           ),
     ]);
   }
+}
+
+class _WeightTrendChart extends StatelessWidget {
+  final List<Map<String, dynamic>> log;
+  const _WeightTrendChart({required this.log});
+
+  @override
+  Widget build(BuildContext context) {
+    // Oldest -> newest for left-to-right trend chart
+    final ordered = log.reversed.toList();
+    final isDark = MC.isDark(context);
+    final bg = isDark ? const Color(0xFF131B2E) : const Color(0xFFF8F6FF);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: MC.borderOf(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Text(
+              'Weight trend',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: MC.headingOf(context),
+              ),
+            ),
+            const Spacer(),
+            const Icon(Icons.circle, size: 7, color: Color(0xFF16A34A)),
+            const SizedBox(width: 4),
+            Text('Gain',
+                style: TextStyle(fontSize: 10, color: MC.mutedOf(context))),
+            const SizedBox(width: 8),
+            const Icon(Icons.circle, size: 7, color: Color(0xFFDC2626)),
+            const SizedBox(width: 4),
+            Text('Loss',
+                style: TextStyle(fontSize: 10, color: MC.mutedOf(context))),
+          ]),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 115,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _WeightChartPainter(
+                points: ordered,
+                labelColor: MC.textOf(context),
+                mutedColor: MC.mutedOf(context),
+                gridColor: MC.borderOf(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeightChartPainter extends CustomPainter {
+  final List<Map<String, dynamic>> points;
+  final Color labelColor;
+  final Color mutedColor;
+  final Color gridColor;
+
+  _WeightChartPainter({
+    required this.points,
+    required this.labelColor,
+    required this.mutedColor,
+    required this.gridColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final values = points
+        .map((e) => (e['weightG'] is num ? (e['weightG'] as num).toDouble() : 0.0))
+        .toList();
+    var minV = values.reduce((a, b) => a < b ? a : b);
+    var maxV = values.reduce((a, b) => a > b ? a : b);
+    if ((maxV - minV).abs() < 10) {
+      minV -= 20;
+      maxV += 20;
+    } else {
+      final pad = (maxV - minV) * 0.2;
+      minV -= pad;
+      maxV += pad;
+    }
+
+    const leftPad = 18.0;
+    const rightPad = 18.0;
+    const topPad = 20.0;
+    const bottomPad = 22.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+
+    // Subtle horizontal grid lines
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.8;
+    for (var g = 0; g <= 2; g++) {
+      final y = topPad + (chartH * g / 2);
+      canvas.drawLine(Offset(leftPad, y), Offset(size.width - rightPad, y), gridPaint);
+    }
+
+    Offset posFor(int i) {
+      final x = leftPad + (chartW * i / (values.length - 1));
+      final norm = (values[i] - minV) / (maxV - minV);
+      final y = topPad + chartH - (norm * chartH);
+      return Offset(x, y);
+    }
+
+    const gainColor = Color(0xFF16A34A);
+    const lossColor = Color(0xFFDC2626);
+
+    for (var i = 1; i < values.length; i++) {
+      final p1 = posFor(i - 1);
+      final p2 = posFor(i);
+      final segColor = values[i] >= values[i - 1] ? gainColor : lossColor;
+      final linePaint = Paint()
+        ..color = segColor
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(p1, p2, linePaint);
+    }
+
+    for (var i = 0; i < values.length; i++) {
+      final pt = posFor(i);
+      final dotColor = i == 0
+          ? const Color(0xFF7C3AED)
+          : (values[i] >= values[i - 1] ? gainColor : lossColor);
+      canvas.drawCircle(pt, 4.5, Paint()..color = dotColor);
+      canvas.drawCircle(
+        pt,
+        2.0,
+        Paint()..color = Colors.white,
+      );
+
+      // Value label above dot
+      final valPainter = TextPainter(
+        text: TextSpan(
+          text: '${values[i].round()}',
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            color: labelColor,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      valPainter.paint(
+        canvas,
+        Offset(pt.dx - valPainter.width / 2, pt.dy - valPainter.height - 5),
+      );
+
+      // Short date below axis
+      final rawDate = (points[i]['date'] ?? '').toString();
+      final parts = rawDate.split('-');
+      final shortDate = parts.length == 3 ? '${parts[2]}/${parts[1]}' : rawDate;
+      final datePainter = TextPainter(
+        text: TextSpan(
+          text: shortDate,
+          style: TextStyle(fontSize: 9, color: mutedColor),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      datePainter.paint(
+        canvas,
+        Offset(pt.dx - datePainter.width / 2, size.height - bottomPad + 5),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeightChartPainter oldDelegate) => true;
 }

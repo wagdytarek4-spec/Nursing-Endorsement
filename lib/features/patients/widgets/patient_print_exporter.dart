@@ -130,6 +130,7 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     final patientLines = <String>[];
     addField(patientLines, 'Bed', baby.g('bed'));
     addField(patientLines, 'MRN', baby.g('mrn'));
+    addField(patientLines, 'ABO', baby.g('abo'));
     final ageVal = baby.g('age').trim();
     if (ageVal.isNotEmpty || pma != null) {
       final parts = <String>[
