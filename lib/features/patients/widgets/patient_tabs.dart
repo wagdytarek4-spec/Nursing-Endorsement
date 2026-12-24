@@ -515,6 +515,7 @@ class PatientTabBody extends StatelessWidget {
           'High Flow',
           'Nasal Cannula',
           'Head Box',
+          'Incubator',
           'Room Air',
         ]),
         const SizedBox(height: 14),
@@ -532,6 +533,9 @@ class PatientTabBody extends StatelessWidget {
           _field('vent_fio2', 'FiO2 (%)'),
         ] else if (type == 'Head Box') ...[
           _field('vent_fio2', 'FiO2 (%)'),
+        ] else if (type == 'Incubator') ...[
+          _field('vent_fio2', 'FiO2 (%)'),
+          _field('vent_temp', 'Incubator temp (°C)', hint: 'e.g. 33.5'),
         ] else if (type == 'Room Air') ...[
           const Text('Room air — no supplemental oxygen.'),
         ] else ...[
@@ -753,14 +757,6 @@ class PatientTabBody extends StatelessWidget {
   }
 
   Widget _summary(BuildContext context) {
-    final followUps = p.records('follow_ups');
-    final activeFollowUps = followUps.where((f) => f['done'] != true).toList();
-    final followUpText = activeFollowUps.isNotEmpty
-        ? (activeFollowUps.last['note'] ?? '').toString()
-        : (followUps.isEmpty
-            ? 'No follow-ups yet'
-            : 'All ${followUps.length} follow-up(s) completed');
-
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       DailyWeightCard(patient: p, readOnly: readOnly),
       const SizedBox(height: 12),
@@ -803,7 +799,6 @@ class PatientTabBody extends StatelessWidget {
         ),
         _openCard(context, 'Events', 12,
             _txt('${p.records('events').length} events')),
-        _openCard(context, 'Follow Up', 13, _txt(followUpText)),
         _openCard(
           context,
           'Medications',
@@ -990,8 +985,6 @@ class PatientTabBody extends StatelessWidget {
           InlineToDoSection(patient: p, readOnly: readOnly),
           const SizedBox(height: 14),
           InlineConsultantRoundsSection(patient: p, readOnly: readOnly),
-          const SizedBox(height: 14),
-          InlineFollowUpSection(patient: p, readOnly: readOnly),
         ]),
       _ => _ExportPrintCard(patient: p),
     };

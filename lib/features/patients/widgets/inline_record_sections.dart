@@ -804,6 +804,8 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     'Urine',
     'CSF',
     'Tracheal aspirate',
+    'CVL',
+    'UVC',
     'Other',
   ];
 
@@ -990,7 +992,7 @@ class InlineBloodProductSection extends StatefulWidget {
 }
 
 class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
-  static const _options = ['PRBCs', 'FFP', 'Platelets', 'Other'];
+  static const _options = ['PRBCs', 'FFP', 'Platelets', 'CRYO', 'Other'];
 
   bool _formOpen = false;
   int? _editIndex;

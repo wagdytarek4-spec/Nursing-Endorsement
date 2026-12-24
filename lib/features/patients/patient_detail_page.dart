@@ -34,8 +34,8 @@ const _tabs = [
   ('To Do', Icons.medical_services_rounded, Color(0xFF2563EB)),
 ];
 
-/// Consolidated main icon bar order matching the compact grouped layout.
-const _primaryTabOrder = [0, 1, 17, 14, 3, 4, 8, 15, 16];
+/// Consolidated main icon bar order including Ventilation, Connection, Feeding, and Event.
+const _primaryTabOrder = [0, 1, 17, 14, 3, 4, 8, 9, 10, 11, 12, 15, 16];
 
 class PatientDetailPage extends StatefulWidget {
   final String patientId;
