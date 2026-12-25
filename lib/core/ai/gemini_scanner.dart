@@ -1,6 +1,8 @@
 import 'dart:convert';
 import '../platform/web_platform.dart' as web_platform;
 
+const String kGeminiModel = 'gemini-3.5-flash-lite';
+
 class LabScanResult {
   final String? dateIso; // YYYY-MM-DD
   final Map<String, String> values;
@@ -154,7 +156,7 @@ Future<String> _callGeminiVision({
     );
   }
   final url =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${Uri.encodeQueryComponent(key)}';
+      'https://generativelanguage.googleapis.com/v1beta/models/$kGeminiModel:generateContent?key=${Uri.encodeQueryComponent(key)}';
   final payload = jsonEncode({
     'contents': [
       {
@@ -323,7 +325,7 @@ Return STRICT JSON only with these exact 5 string keys (use concise bullet lines
 }''';
 
   final url =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${Uri.encodeQueryComponent(key)}';
+      'https://generativelanguage.googleapis.com/v1beta/models/$kGeminiModel:generateContent?key=${Uri.encodeQueryComponent(key)}';
   final payload = jsonEncode({
     'contents': [
       {
