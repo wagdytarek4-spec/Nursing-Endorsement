@@ -33,42 +33,92 @@ Future<String> requestNotificationPermission() async {
   }
 }
 
+void playNotificationSound() {
+  try {
+    // Gentle two-tone WhatsApp-like chime synthesized locally (no audio asset required).
+    globalContext.callMethod(
+      'eval'.toJS,
+      '''
+      (function(){
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var a = new Ctx();
+          var now = a.currentTime;
+          var notes = [660, 880];
+          notes.forEach(function(freq, idx){
+            var o = a.createOscillator();
+            var g = a.createGain();
+            o.type = 'sine';
+            o.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, now + idx * 0.11);
+            g.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.22);
+            o.connect(g);
+            g.connect(a.destination);
+            o.start(now + idx * 0.11);
+            o.stop(now + idx * 0.11 + 0.24);
+          });
+          setTimeout(function(){ try { a.close(); } catch(_){} }, 600);
+        } catch(_){}
+      })();
+      '''
+          .toJS,
+    );
+  } catch (_) {}
+  try {
+    final nav = web.window.navigator;
+    if (nav.has('vibrate')) {
+      (nav as JSObject).callMethod(
+        'vibrate'.toJS,
+        <JSNumber>[160.toJS, 80.toJS, 160.toJS].toJS,
+      );
+    }
+  } catch (_) {}
+}
+
 Future<void> showBrowserNotification({
   required String title,
   required String body,
   required String tag,
+  bool withSound = true,
 }) async {
   if (!_notificationSupported || getNotificationPermission() != 'granted') {
     return;
   }
 
-  // Prefer ServiceWorker notification (works reliably on mobile PWAs).
+  final opts = web.NotificationOptions(
+    body: body,
+    tag: tag,
+    icon: 'icons/Icon-192.png',
+    badge: 'icons/Icon-192.png',
+    renotify: true,
+    silent: !withSound,
+  );
+  if (withSound) {
+    try {
+      (opts as JSObject).setProperty(
+        'vibrate'.toJS,
+        <JSNumber>[160.toJS, 80.toJS, 160.toJS].toJS,
+      );
+    } catch (_) {}
+  }
+
+  // Prefer ServiceWorker notification (required for Android/mobile Chrome & PWAs).
   var shown = false;
   try {
     final nav = web.window.navigator;
     if (nav.has('serviceWorker')) {
       final reg = await nav.serviceWorker.ready.toDart
           .timeout(const Duration(seconds: 2));
-      await reg
-          .showNotification(
-            title,
-            web.NotificationOptions(
-              body: body,
-              tag: tag,
-              renotify: true,
-            ),
-          )
-          .toDart;
+      await reg.showNotification(title, opts).toDart;
       shown = true;
     }
   } catch (_) {}
 
   if (!shown) {
     try {
-      web.Notification(
-        title,
-        web.NotificationOptions(body: body, tag: tag),
-      );
+      web.Notification(title, opts);
     } catch (_) {}
   }
 }

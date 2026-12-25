@@ -11,7 +11,10 @@ Future<void> showBrowserNotification({
   required String title,
   required String body,
   required String tag,
+  bool withSound = true,
 }) async {}
+
+void playNotificationSound() {}
 
 UnloadDisposer registerBeforeUnload(void Function() onBeforeUnload) {
   return () {};

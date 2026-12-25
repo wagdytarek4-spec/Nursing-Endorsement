@@ -530,73 +530,208 @@ class _MedicusShellState extends State<MedicusShell> {
                     const SizedBox(width: 8),
                   ],
                 ),
-          body: Column(
+          body: Stack(
             children: [
-              if (!AppEnv.isProd)
-                Container(
-                  width: double.infinity,
-                  color: const Color(0xFFB45309),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(
-                    'Environment: ${AppEnv.bannerLabel} — changes do not affect live production',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+              Column(
+                children: [
+                  if (!AppEnv.isProd)
+                    Container(
+                      width: double.infinity,
+                      color: const Color(0xFFB45309),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      child: Text(
+                        'Environment: ${AppEnv.bannerLabel} — changes do not affect live production',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (!appState.isOnline)
+                    Container(
+                      width: double.infinity,
+                      color: const Color(0xFF334155),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.cloud_off, color: Colors.amber, size: 15),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Offline mode — showing cached patient data; edits sync automatically when reconnected.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (wide) SizedBox(width: 235, child: side),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              if (wide)
+                                _TopBar(
+                                  title: title,
+                                  onlineCount: onlineCount,
+                                  onOnlineTap: _showOnlineUsersDialog,
+                                ),
+                              Expanded(child: item.page),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (appState.liveBannerAlert != null)
+                Positioned(
+                  top: 10,
+                  left: 12,
+                  right: 12,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _WhatsAppHeadsUpBanner(
+                        alert: appState.liveBannerAlert!,
+                        onTap: () {
+                          final pid = appState.liveBannerAlert!.patientId;
+                          appState.dismissLiveBanner();
+                          if (pid.isNotEmpty) {
+                            widget.onOpenFollowUpPatient?.call(pid);
+                          }
+                        },
+                        onDismiss: appState.dismissLiveBanner,
+                      ),
                     ),
                   ),
                 ),
-              if (!appState.isOnline)
-                Container(
-                  width: double.infinity,
-                  color: const Color(0xFF334155),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.cloud_off, color: Colors.amber, size: 15),
-                      SizedBox(width: 8),
-                      Flexible(
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WhatsAppHeadsUpBanner extends StatelessWidget {
+  final FollowUpAlert alert;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  const _WhatsAppHeadsUpBanner({
+    required this.alert,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = MC.isDark(context);
+    final bg = isDark ? const Color(0xFF1F2C34) : Colors.white;
+    final titleColor = isDark ? Colors.white : const Color(0xFF111B21);
+    final bodyColor = isDark ? const Color(0xFFAEBAC1) : const Color(0xFF54656F);
+    return Dismissible(
+      key: ValueKey('banner_${alert.id}'),
+      direction: DismissDirection.up,
+      onDismissed: (_) => onDismiss(),
+      child: Material(
+        color: bg,
+        elevation: 10,
+        shadowColor: Colors.black.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFF25D366).withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+            ),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF25D366),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.notifications_active_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(children: [
+                      Expanded(
                         child: Text(
-                          'Offline mode — showing cached patient data; edits sync automatically when reconnected.',
-                          textAlign: TextAlign.center,
+                          alert.patientName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: titleColor,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: Row(
-                  children: [
-                    if (wide) SizedBox(width: 235, child: side),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          if (wide)
-                            _TopBar(
-                              title: title,
-                              onlineCount: onlineCount,
-                              onOnlineTap: _showOnlineUsersDialog,
-                            ),
-                          Expanded(child: item.page),
-                        ],
+                      const SizedBox(width: 6),
+                      const Text(
+                        'now',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF25D366),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(
+                      alert.note,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.2,
+                        color: bodyColor,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+              IconButton(
+                tooltip: 'Dismiss',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.close, size: 17, color: bodyColor),
+                onPressed: onDismiss,
+              ),
+            ]),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

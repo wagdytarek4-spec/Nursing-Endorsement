@@ -105,6 +105,8 @@ class AppState extends ChangeNotifier {
   bool kindWordsEnabled = true;
   bool onDuty = true;
   bool _motivationSentThisSession = false;
+  FollowUpAlert? liveBannerAlert;
+  Timer? _liveBannerTimer;
   String geminiApiKey = '';
   bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
   String _lastDayKey = '';
@@ -256,6 +258,15 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  void dismissLiveBanner() {
+    _liveBannerTimer?.cancel();
+    _liveBannerTimer = null;
+    if (liveBannerAlert != null) {
+      liveBannerAlert = null;
+      notifyListeners();
+    }
+  }
+
   void notifyRemoteChange({
     required String patientId,
     required String patientName,
@@ -279,11 +290,22 @@ class AppState extends ChangeNotifier {
       createdBy: editorName,
     );
     activeAlerts = [alert, ...activeAlerts.take(24)];
+    liveBannerAlert = alert;
+    _liveBannerTimer?.cancel();
+    _liveBannerTimer = Timer(const Duration(seconds: 5), () {
+      liveBannerAlert = null;
+      notifyListeners();
+    });
     notifyListeners();
+
+    if (soundsEnabled) {
+      web_platform.playNotificationSound();
+    }
     unawaited(web_platform.showBrowserNotification(
       title: '$patientName · $fieldLabel',
       body: 'Updated by $editorName',
-      tag: 'change_$patientId',
+      tag: 'change_${patientId}_$atMs',
+      withSound: soundsEnabled,
     ));
   }
 
@@ -786,6 +808,8 @@ class AppState extends ChangeNotifier {
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();
     _midnightTimer?.cancel();
+    _liveBannerTimer?.cancel();
+    liveBannerAlert = null;
     _unloadDisposer?.call();
     _unloadDisposer = null;
   }

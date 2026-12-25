@@ -614,8 +614,18 @@ class _PatientListPageState extends State<PatientListPage> {
                             borderRadius: BorderRadius.circular(16),
                             onTap: () async {
                               if (!appState.onDuty) {
-                                await appState.requestNotificationPermission();
+                                final perm = await appState
+                                    .requestNotificationPermission();
                                 await appState.setOnDuty(true);
+                                if (perm == 'denied' && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'On Duty is ON — enable browser notifications in phone settings for lock-screen alerts.',
+                                      ),
+                                    ),
+                                  );
+                                }
                               }
                             },
                             child: Container(

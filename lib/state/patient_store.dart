@@ -314,19 +314,31 @@ class PatientStore extends ChangeNotifier {
           }
         } else {
           final oldMeta = prevMetaByPatient[p.id] ?? const {};
+          final changedLabels = <String>[];
+          String editor = 'Team';
+          int latestAt = 0;
           for (final entry in p.meta.entries) {
             final fm = entry.value;
             final prevAt = oldMeta[entry.key]?.at ?? 0;
             if (fm.at > prevAt && fm.byUid.isNotEmpty && fm.byUid != selfUid) {
-              appState.notifyRemoteChange(
-                patientId: p.id,
-                patientName: pname,
-                fieldLabel: auditFieldLabel(entry.key),
-                editorName: fm.by.isEmpty ? 'Team' : fm.by,
-                atMs: fm.at,
-              );
-              break;
+              changedLabels.add(auditFieldLabel(entry.key));
+              if (fm.at >= latestAt) {
+                latestAt = fm.at;
+                editor = fm.by.isEmpty ? 'Team' : fm.by;
+              }
             }
+          }
+          if (changedLabels.isNotEmpty) {
+            final summary = changedLabels.length <= 2
+                ? changedLabels.join(', ')
+                : '${changedLabels.take(2).join(', ')} +${changedLabels.length - 2}';
+            appState.notifyRemoteChange(
+              patientId: p.id,
+              patientName: pname,
+              fieldLabel: summary,
+              editorName: editor,
+              atMs: latestAt,
+            );
           }
         }
       }
