@@ -8,12 +8,14 @@ import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
 import 'clinical_calculators_tab.dart';
 import 'connection_visual_section.dart';
+import 'feeding_module.dart';
 import 'grouped_sections.dart';
 import 'inline_record_sections.dart';
 import 'isbar_handover_tab.dart';
 import 'lab_sheet_section.dart';
 import 'patient_common.dart';
 import 'patient_print_exporter.dart';
+import 'structured_history_section.dart';
 import 'ventilation_module.dart';
 
 
@@ -576,130 +578,6 @@ class PatientTabBody extends StatelessWidget {
     );
   }
 
-  // ================= Feeding =================
-  Widget _feedTab(BuildContext context) => Column(children: [
-        SectionCard(
-          title: 'Feeding',
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _label('Feeding status / route'),
-            _choice(
-              'feed_route',
-              ['NPO', 'Oral feeding', 'Ryle tube', 'Gastric tube'],
-            ),
-            const SizedBox(height: 14),
-            _field('feed_milk', 'Milk type',
-                hint: 'Breast milk / Pre Nan / Formula / ...'),
-            if (!readOnly) ...[
-              Wrap(spacing: 6, runSpacing: 5, children: [
-                for (final m in const [
-                  'EBM',
-                  'Fortified EBM',
-                  'Pre Nan',
-                  'Pre S-26',
-                  'Bebelac Premature',
-                  'Aptamil Premature',
-                  'Nan 1',
-                  'S-26 Gold',
-                  'Bebelac 1',
-                  'Aptamil 1',
-                  'Hero Baby',
-                  'LF (Lactose-Free)',
-                  'HA',
-                  'Pepti-Junior',
-                  'Neocate',
-                ])
-                  ActionChip(
-                    label: Text(m, style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () => _updateImmediate('feed_milk', m),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-            ],
-            _field('feed_amount', 'Quantity', hint: 'e.g. 15 ml'),
-            _field('feed_freq', 'Interval', hint: 'e.g. every 3 hours'),
-            if (!readOnly) ...[
-              Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final f in const ['q2h', 'q3h', 'q4h', 'Continuous'])
-                  ActionChip(
-                    label: Text(f, style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () => _updateImmediate('feed_freq', f),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-            ],
-            _field('feed_notes', 'Notes', lines: 3),
-          ]),
-        ),
-        const SizedBox(height: 14),
-        SectionCard(
-          title: 'Feeding Advancement Plan',
-          trailing: const StatusChip(
-            'Escalation',
-            Color(0xFFEA580C),
-            icon: Icons.trending_up_rounded,
-          ),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _field(
-              'feed_plan_step',
-              'Increase by (volume)',
-              hint: 'e.g. +2 ml / +5 ml per feed',
-            ),
-            if (!readOnly) ...[
-              Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final s in const ['+1 ml', '+2 ml', '+3 ml', '+5 ml', '+10 ml'])
-                  ActionChip(
-                    label: Text(s, style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () => _updateImmediate('feed_plan_step', s),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-            ],
-            _field(
-              'feed_plan_every',
-              'Every how often',
-              hint: 'e.g. Every feed / Every 2 feeds / Daily',
-            ),
-            if (!readOnly) ...[
-              Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final e in const [
-                  'Every feed',
-                  'Every 2 feeds',
-                  'q12h',
-                  'Daily',
-                ])
-                  ActionChip(
-                    label: Text(e, style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () => _updateImmediate('feed_plan_every', e),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-            ],
-            _field(
-              'feed_plan_target',
-              'Target volume',
-              hint: 'e.g. 30 ml/feed or 150 ml/kg/day',
-            ),
-            _field(
-              'feed_plan_notes',
-              'Plan criteria / hold rules',
-              hint: 'e.g. Check residuals & abdominal girth before advancing',
-              lines: 2,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Note: TPN is managed under Medications → Fluids & TPN.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: MC.mutedOf(context),
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ]),
-        ),
-      ]);
-
   // ================= Timeline =================
   Widget _timelineTab(BuildContext context) {
     final entries = <Map<String, dynamic>>[];
@@ -1093,11 +971,7 @@ class PatientTabBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (tab) {
       0 => _summary(context),
-      1 => SectionCard(
-          title: 'History',
-          child: _field('history', 'Birth details, maternal history...',
-              lines: 8),
-        ),
+      1 => StructuredHistorySection(patient: p, readOnly: readOnly),
       2 => SectionCard(
           title: 'Rounds',
           child: _field('rounds', 'Daily rounds notes', lines: 8),
@@ -1198,7 +1072,7 @@ class PatientTabBody extends StatelessWidget {
           const SizedBox(height: 14),
           _phototherapyCard(context),
         ]),
-      11 => _feedTab(context),
+      11 => FeedingModule(patient: p, readOnly: readOnly),
       12 => InlineEventSection(patient: p, readOnly: readOnly),
       13 => InlineFollowUpSection(patient: p, readOnly: readOnly),
       14 => IsbarHandoverTab(patient: p, readOnly: readOnly),

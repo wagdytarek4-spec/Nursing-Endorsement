@@ -189,22 +189,90 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               _dialogDateField(p, 'birth_date', 'Birth Date & Time'),
               _dialogDateField(p, 'admission_date', 'Admission Date & Time'),
               _dialogField(p, 'age', 'Age', hint: 'e.g. 9d 15h'),
-              _dialogField(p, 'weight', 'Weight', hint: 'e.g. 1230 g'),
+              _dialogField(p, 'weight', 'Current Weight', hint: 'e.g. 1230 g'),
               _dialogField(p, 'birth_weight', 'Birth Weight', hint: 'e.g. 1100 g'),
-              _dialogField(p, 'dx', 'Diagnosis', lines: 2),
+              _dialogDiagnosisPicker(p),
             ]),
           ),
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Done'),
+            child: const Text('Save Changes'),
           ),
         ],
       ),
     );
     await patientStore.flushPatient(p.id);
     _updatePresence();
+  }
+
+  static const _commonDiagnoses = [
+    'RD IV (Respiratory Distress Gr. IV)',
+    'RD III (Respiratory Distress Gr. III)',
+    'RD II (Respiratory Distress Gr. II)',
+    'RD I (Respiratory Distress Gr. I)',
+    'RDS (Respiratory Distress Syndrome)',
+    'Prematurity / VLBW',
+    'Neonatal Sepsis',
+    'Neonatal Jaundice / Hyperbilirubinemia',
+    'TTN (Transient Tachypnea of Newborn)',
+    'MAS (Meconium Aspiration Syndrome)',
+    'PPHN (Persistent Pulmonary Hypertension)',
+    'NEC (Necrotizing Enterocolitis)',
+  ];
+
+  Widget _dialogDiagnosisPicker(Patient p) {
+    final ctrl = TextEditingController(text: p.g('dx'));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: ctrl,
+          minLines: 1,
+          maxLines: 3,
+          decoration: InputDecoration(
+            labelText: 'Primary Diagnosis',
+            hintText: 'Type or choose from list...',
+            suffixIcon: PopupMenuButton<String>(
+              tooltip: 'Common NICU diagnoses',
+              icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+              onSelected: (dx) {
+                ctrl.text = dx;
+                patientStore.updateField(p, 'dx', dx, immediate: true);
+              },
+              itemBuilder: (_) => [
+                for (final dx in _commonDiagnoses)
+                  PopupMenuItem(
+                    value: dx,
+                    child: Text(dx, style: const TextStyle(fontSize: 12.5)),
+                  ),
+              ],
+            ),
+          ),
+          onChanged: (v) => patientStore.updateField(p, 'dx', v),
+        ),
+        const SizedBox(height: 6),
+        Wrap(spacing: 5, runSpacing: 4, children: [
+          for (final dx in const [
+            'RD IV',
+            'RD III',
+            'RDS',
+            'Neonatal Sepsis',
+            'Neonatal Jaundice',
+            'TTN',
+            'Prematurity / VLBW',
+          ])
+            ActionChip(
+              label: Text(dx, style: const TextStyle(fontSize: 10.5)),
+              onPressed: () {
+                ctrl.text = dx;
+                patientStore.updateField(p, 'dx', dx, immediate: true);
+              },
+            ),
+        ]),
+      ],
+    );
   }
 
   Widget _dialogDateField(Patient p, String key, String label) {

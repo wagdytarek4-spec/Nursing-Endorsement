@@ -804,6 +804,8 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     'Urine',
     'CSF',
     'Tracheal aspirate',
+    'Chest Tube',
+    'Stool',
     'CVL',
     'UVC',
     'Other',
@@ -1289,13 +1291,34 @@ class InlineEventSection extends StatefulWidget {
 }
 
 class _InlineEventSectionState extends State<InlineEventSection> {
+  static const _eventTypes = [
+    ('Apnea / Brady', Icons.air_rounded, Color(0xFF0284C7)),
+    ('Desaturation', Icons.water_drop_outlined, Color(0xFFDC2626)),
+    ('Feeding Issue', Icons.local_drink_outlined, Color(0xFFEA580C)),
+    ('Procedure', Icons.vaccines_outlined, Color(0xFF7C3AED)),
+    ('Medication', Icons.medication_outlined, Color(0xFF059669)),
+    ('Seizure', Icons.bolt_rounded, Color(0xFFD97706)),
+    ('Other', Icons.edit_note_rounded, Color(0xFF64748B)),
+  ];
+  static const _severities = ['Mild', 'Moderate', 'Severe / Critical'];
+
   bool _formOpen = false;
   int? _editIndex;
+  String _category = 'Other';
+  String _severity = 'Mild';
+  bool _notifyConsultant = false;
+  bool _pinHandover = true;
   final _event = TextEditingController();
   final _date = TextEditingController();
   final _action = TextEditingController();
 
   Patient get p => widget.patient;
+
+  Color _severityColor(String sev) => switch (sev) {
+        'Severe / Critical' => const Color(0xFFDC2626),
+        'Moderate' => const Color(0xFFD97706),
+        _ => const Color(0xFF16A34A),
+      };
 
   @override
   void dispose() {
@@ -1312,6 +1335,10 @@ class _InlineEventSectionState extends State<InlineEventSection> {
     setState(() {
       _formOpen = true;
       _editIndex = editIndex;
+      _category = (existing?['category'] ?? 'Other').toString();
+      _severity = (existing?['severity'] ?? 'Mild').toString();
+      _notifyConsultant = existing?['notifyConsultant'] == true;
+      _pinHandover = existing?['pinHandover'] != false;
       _event.text = (existing?['event'] ?? '').toString();
       _date.text = (existing?['date'] ??
               DateTime.now().toString().substring(0, 16))
@@ -1333,9 +1360,14 @@ class _InlineEventSectionState extends State<InlineEventSection> {
         ? items[_editIndex!]
         : null;
     final record = <String, dynamic>{
+      'category': _category,
+      'severity': _severity,
       'event': eventVal,
       'date': _date.text.trim(),
       'action': _action.text.trim(),
+      'notifyConsultant': _notifyConsultant,
+      'pinHandover': _pinHandover,
+      'by': existing?['by'] ?? appState.currentUserName,
       'createdAt':
           existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
     };
@@ -1351,36 +1383,119 @@ class _InlineEventSectionState extends State<InlineEventSection> {
   @override
   Widget build(BuildContext context) {
     final items = p.records('events');
+    final consultantName = p.g('consultant').trim();
     return SectionCard(
-      title: 'Events',
+      title: 'Log Nursing Event & Observation',
+      trailing: items.isNotEmpty
+          ? StatusChip('${items.length} event(s)', MC.accentOf(context))
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (items.isEmpty && !_formOpen)
-            const Text('No data yet', style: TextStyle(color: MC.muted)),
+            Text('No events logged yet.',
+                style: TextStyle(color: MC.mutedOf(context))),
           for (var i = items.length - 1; i >= 0; i--)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
-                  title: Text((items[i]['event'] ?? '').toString()),
-                  subtitle: Text(
-                    '${items[i]['date'] ?? ''}\nAction: ${items[i]['action'] ?? '-'}',
-                  ),
-                  isThreeLine: true,
-                  trailing: widget.readOnly
-                      ? null
-                      : _rowActions(
-                          onEdit: () => _openForm(editIndex: i),
-                          onDelete: () {
-                            final next = p.records('events')..removeAt(i);
-                            _saveRecs(p, 'events', next);
-                          },
+            Builder(builder: (_) {
+              final ev = items[i];
+              final sev = (ev['severity'] ?? 'Mild').toString();
+              final cat = (ev['category'] ?? '').toString().trim();
+              final sColor = _severityColor(sev);
+              final pinned = ev['pinHandover'] == true;
+              final by = (ev['by'] ?? '').toString().trim();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: MC.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap:
+                        widget.readOnly ? null : () => _openForm(editIndex: i),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: MC.borderOf(context)),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border(
+                          left: BorderSide(color: sColor, width: 4),
                         ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(spacing: 6, runSpacing: 4, children: [
+                                  if (cat.isNotEmpty)
+                                    StatusChip(cat, MC.accentOf(context)),
+                                  StatusChip(sev, sColor),
+                                  if (pinned)
+                                    const StatusChip(
+                                      'Pinned',
+                                      Color(0xFF0D9488),
+                                      icon: Icons.push_pin_outlined,
+                                    ),
+                                ]),
+                                const SizedBox(height: 6),
+                                Text(
+                                  (ev['event'] ?? '').toString(),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                if ((ev['action'] ?? '')
+                                    .toString()
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Action: ${ev['action']}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: MC.textOf(context),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 3),
+                                Text(
+                                  [
+                                    if ((ev['date'] ?? '')
+                                        .toString()
+                                        .trim()
+                                        .isNotEmpty)
+                                      '${ev['date']}',
+                                    if (by.isNotEmpty) 'by $by',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: MC.mutedOf(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!widget.readOnly)
+                            _rowActions(
+                              onEdit: () => _openForm(editIndex: i),
+                              onDelete: () {
+                                final next = p.records('events')..removeAt(i);
+                                _saveRecs(p, 'events', next);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
           if (!widget.readOnly)
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -1388,27 +1503,142 @@ class _InlineEventSectionState extends State<InlineEventSection> {
               child: _formOpen
                   ? _inlinePanel(
                       context,
-                      title: _editIndex == null ? 'Add event' : 'Edit event',
+                      title: _editIndex == null ? 'Log Event' : 'Edit Event',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final (label, icon, color) in _eventTypes)
+                                ChoiceChip(
+                                  avatar: Icon(icon, size: 15, color: color),
+                                  label: Text(
+                                    label,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  selected: _category == label,
+                                  selectedColor: color.withValues(alpha: 0.16),
+                                  onSelected: (_) => setState(() {
+                                    _category = label;
+                                    if (_event.text.trim().isEmpty &&
+                                        label != 'Other') {
+                                      _event.text = label;
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
                           TextField(
                             controller: _event,
+                            minLines: 2,
+                            maxLines: 4,
                             decoration: const InputDecoration(
-                                labelText: 'Event / observation'),
+                              labelText: 'Event / Observation *',
+                              hintText:
+                                  'e.g. Desaturation to 82% during suctioning, apnea of 15 sec...',
+                            ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Severity Level *',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: MC.headingOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            for (final sev in _severities)
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () =>
+                                        setState(() => _severity = sev),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 9),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: _severity == sev
+                                            ? _severityColor(sev)
+                                                .withValues(alpha: 0.16)
+                                            : MC.surfaceOf(context),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: _severity == sev
+                                              ? _severityColor(sev)
+                                              : MC.borderOf(context),
+                                          width: _severity == sev ? 1.8 : 1,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        sev,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: _severity == sev
+                                              ? FontWeight.w800
+                                              : FontWeight.w500,
+                                          color: _severity == sev
+                                              ? _severityColor(sev)
+                                              : MC.textOf(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ]),
+                          const SizedBox(height: 10),
                           DatePickerTextField(
                             controller: _date,
-                            label: 'Date / time',
+                            label: 'Date & Time *',
                             includeTime: true,
                           ),
                           const SizedBox(height: 8),
                           TextField(
                             controller: _action,
                             decoration: const InputDecoration(
-                                labelText: 'Action taken'),
-                            maxLines: 2,
+                              labelText: 'Action Taken',
+                              hintText:
+                                  'e.g. Gentle tactile stimulation, suctioned, O2 increased...',
+                            ),
+                            minLines: 2,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 6),
+                          CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            value: _notifyConsultant,
+                            onChanged: (v) =>
+                                setState(() => _notifyConsultant = v ?? false),
+                            title: Text(
+                              consultantName.isNotEmpty
+                                  ? 'Notify $consultantName'
+                                  : 'Notify Consultant',
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                          ),
+                          CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            value: _pinHandover,
+                            onChanged: (v) =>
+                                setState(() => _pinHandover = v ?? true),
+                            title: const Text(
+                              'Pin to Shift Handover Notes',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
                           ),
                           const SizedBox(height: 10),
                           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -1417,9 +1647,10 @@ class _InlineEventSectionState extends State<InlineEventSection> {
                               child: const Text('Cancel'),
                             ),
                             const SizedBox(width: 8),
-                            FilledButton(
+                            FilledButton.icon(
                               onPressed: _save,
-                              child: const Text('Save'),
+                              icon: const Icon(Icons.check_rounded, size: 17),
+                              label: const Text('Save Event'),
                             ),
                           ]),
                         ],
@@ -1428,7 +1659,7 @@ class _InlineEventSectionState extends State<InlineEventSection> {
                   : TextButton.icon(
                       onPressed: () => _openForm(),
                       icon: const Icon(Icons.add),
-                      label: const Text('Add event'),
+                      label: const Text('Log event'),
                     ),
             ),
         ],
