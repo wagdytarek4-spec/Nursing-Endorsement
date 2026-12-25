@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/clinical/clinical_alerts.dart';
-import '../../../core/clinical/clinical_calculators.dart';
 import '../../../core/platform/web_platform.dart' as web_platform;
 import '../../../models/patient.dart';
 import '../../../state/app_state.dart';
@@ -164,21 +163,12 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
 </tr></thead><tbody>''');
 
   for (final baby in patients) {
-    // ---- 1. Patient Information (hide empty, strip year from dates) ----
+    // ---- 1. Patient Information (hide empty, omit Bed & PMA, strip year from dates) ----
     final patientName = baby.g('name').trim();
-    final pma = computeNeonatalAge(baby);
     final patientLines = <String>[];
-    addField(patientLines, 'Bed', baby.g('bed'));
     addField(patientLines, 'MRN', baby.g('mrn'));
     addField(patientLines, 'ABO', baby.g('abo'));
-    final ageVal = baby.g('age').trim();
-    if (ageVal.isNotEmpty || pma != null) {
-      final parts = <String>[
-        if (ageVal.isNotEmpty) 'Age: ${esc(ageVal)}',
-        if (pma != null) 'PMA: ${esc(pma.pmaFormatted)}',
-      ];
-      patientLines.add(parts.join(' · '));
-    }
+    addField(patientLines, 'Age', baby.g('age'));
     addField(patientLines, 'Sex', baby.g('sex'));
     addField(patientLines, 'GA', baby.g('ga'));
     addField(patientLines, 'Weight', baby.g('weight'));
@@ -311,26 +301,64 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     }
     final labsHtml = labsBuf.toString();
 
-    // ---- 6. Ventilation (hide empty) ----
+    // ---- 6. Ventilation (show full machine settings when on Ventilator) ----
     final ventLines = <String>[];
-    addField(ventLines, 'Support', baby.g('vent_type'));
-    addField(ventLines, 'Mode', baby.g('vent_mode'));
-    addField(ventLines, 'PEEP', baby.g('vent_peep'));
-    addField(
-      ventLines,
-      'PIP',
-      baby.g('vent_pip').isEmpty ? baby.g('vent_bip') : baby.g('vent_pip'),
-    );
-    addField(ventLines, 'Flow', baby.g('vent_flow'));
-    addField(ventLines, 'FiO2', baby.g('vent_fio2'));
-    addField(ventLines, 'Rate', baby.g('vent_rate'));
-    addField(ventLines, 'Ti', baby.g('vent_ti'));
-    addField(ventLines, 'ETT', baby.g('vent_ett_size'));
-    addField(ventLines, 'Depth', baby.g('vent_ett_depth'));
-    addField(ventLines, 'SpO2', baby.g('vent_spo2'));
-    addField(ventLines, 'RR', baby.g('vent_total_rr'));
-    addField(ventLines, 'Air entry', baby.g('vent_air_entry'));
-    addField(ventLines, 'Notes', baby.g('vent_notes'));
+    final ventType = baby.g('vent_type').trim();
+    final isVent = ventType.toLowerCase() == 'ventilator';
+    if (isVent) {
+      final mode = baby.g('vent_mode').trim();
+      ventLines.add(
+        mode.isNotEmpty ? '<b>Ventilator (${esc(mode)})</b>' : '<b>Ventilator</b>',
+      );
+      final setParts = <String>[
+        if (baby.g('vent_pip').trim().isNotEmpty ||
+            baby.g('vent_bip').trim().isNotEmpty)
+          'PIP: ${esc(baby.g('vent_pip').trim().isEmpty ? baby.g('vent_bip').trim() : baby.g('vent_pip').trim())}',
+        if (baby.g('vent_peep').trim().isNotEmpty)
+          'PEEP: ${esc(baby.g('vent_peep').trim())}',
+        if (baby.g('vent_rate').trim().isNotEmpty)
+          'Rate: ${esc(baby.g('vent_rate').trim())}',
+        if (baby.g('vent_fio2').trim().isNotEmpty)
+          'FiO2: ${esc(baby.g('vent_fio2').trim())}',
+        if (baby.g('vent_ti').trim().isNotEmpty)
+          'Ti: ${esc(baby.g('vent_ti').trim())}',
+        if (baby.g('vent_flow').trim().isNotEmpty)
+          'Flow: ${esc(baby.g('vent_flow').trim())}',
+      ];
+      if (setParts.isNotEmpty) {
+        ventLines.add('<b>Settings:</b> ${setParts.join(' · ')}');
+      }
+      addField(ventLines, 'ETT', baby.g('vent_ett_size'));
+      addField(ventLines, 'Depth', baby.g('vent_ett_depth'));
+      addField(ventLines, 'Air entry', baby.g('vent_air_entry'));
+      addField(ventLines, 'Secretions', baby.g('vent_secretions'));
+      addField(
+        ventLines,
+        'Suction',
+        formatDateWithoutYear(baby.g('vent_suction'), keepTime: true),
+      );
+      addField(ventLines, 'VT', baby.g('vent_vt'));
+      addField(ventLines, 'Total RR', baby.g('vent_total_rr'));
+      addField(ventLines, 'SpO2', baby.g('vent_spo2'));
+      addField(ventLines, 'ETCO2', baby.g('vent_etco2'));
+      addField(ventLines, 'Notes', baby.g('vent_notes'));
+    } else {
+      addField(ventLines, 'Support', ventType);
+      addField(ventLines, 'Mode', baby.g('vent_mode'));
+      addField(ventLines, 'PEEP', baby.g('vent_peep'));
+      addField(
+        ventLines,
+        'PIP',
+        baby.g('vent_pip').isEmpty ? baby.g('vent_bip') : baby.g('vent_pip'),
+      );
+      addField(ventLines, 'Flow', baby.g('vent_flow'));
+      addField(ventLines, 'FiO2', baby.g('vent_fio2'));
+      addField(ventLines, 'Rate', baby.g('vent_rate'));
+      addField(ventLines, 'Ti', baby.g('vent_ti'));
+      addField(ventLines, 'SpO2', baby.g('vent_spo2'));
+      addField(ventLines, 'RR', baby.g('vent_total_rr'));
+      addField(ventLines, 'Notes', baby.g('vent_notes'));
+    }
     final ventilationHtml = ventLines.join('<br>');
 
     // ---- 7. Events & Others (hide empty, strip year from all dates) ----
