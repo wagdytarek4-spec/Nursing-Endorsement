@@ -790,11 +790,13 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              appState.departmentName(p.deptId),
+              p.g('name'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: MC.mutedOf(context),
+                fontWeight: FontWeight.w800,
+                color: MC.headingOf(context),
               ),
             ),
             actions: [
@@ -989,17 +991,24 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: MC.softAccentOf(context),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       child: Text(
-                        p.g('name'),
+                        appState.departmentName(p.deptId),
                         style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                          color: MC.textOf(context),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: MC.accentOf(context),
                         ),
                       ),
                     ),
+                    const Spacer(),
                     if (p.g('mrn').trim().isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
