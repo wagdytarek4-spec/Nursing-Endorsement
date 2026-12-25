@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/clinical/clinical_calculators.dart';
 import '../../../core/theme/medicus_theme.dart';
 import '../../../models/patient.dart';
 import '../../../state/app_state.dart';
@@ -837,9 +838,22 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     return diff < 0 ? 0 : diff + 1; // Day 1 = collection day
   }
 
+  static const _sources = [
+    'Peripheral',
+    'CVC / UVC',
+    'ET Aspirate',
+    'Urine',
+    'CSF',
+    'Chest Tube',
+    'Stool',
+  ];
+  static const _statuses = ['Pending', 'No Growth', 'Growth'];
+
   bool _formOpen = false;
   int? _editIndex;
   String _type = 'Blood';
+  String _source = 'Peripheral';
+  String _status = 'Pending';
   final _date = TextEditingController();
   final _result = TextEditingController();
   final _notes = TextEditingController();
@@ -859,14 +873,28 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     final existing =
         (editIndex != null && editIndex < items.length) ? items[editIndex] : null;
     final prevType = (existing?['type'] ?? '').toString();
+    final prevRes = (existing?['result'] ?? '').toString().trim();
+    final prevStatus = (existing?['status'] ?? '').toString().trim();
+    String inferredStatus = prevStatus;
+    if (inferredStatus.isEmpty) {
+      if (prevRes.toLowerCase().contains('no growth')) {
+        inferredStatus = 'No Growth';
+      } else if (prevRes.isEmpty || prevRes.toLowerCase() == 'pending') {
+        inferredStatus = 'Pending';
+      } else {
+        inferredStatus = 'Growth';
+      }
+    }
     setState(() {
       _formOpen = true;
       _editIndex = editIndex;
       _type = _options.contains(prevType) ? prevType : 'Blood';
+      _source = (existing?['source'] ?? 'Peripheral').toString();
+      _status = _statuses.contains(inferredStatus) ? inferredStatus : 'Pending';
       _date.text = (existing?['date'] ??
               DateTime.now().toString().substring(0, 16))
           .toString();
-      _result.text = (existing?['result'] ?? '').toString();
+      _result.text = prevRes;
       _notes.text = (existing?['notes'] ?? '').toString();
     });
   }
@@ -881,11 +909,18 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
     final existing = (_editIndex != null && _editIndex! < items.length)
         ? items[_editIndex!]
         : null;
+    final rawRes = _result.text.trim();
+    final effectiveResult = rawRes.isNotEmpty
+        ? rawRes
+        : (_status == 'No Growth' ? 'No Growth' : 'Pending');
     final record = <String, dynamic>{
       'type': _type,
+      'source': _source,
+      'status': _status,
       'date': _date.text.trim(),
-      'result': _result.text.trim(),
+      'result': effectiveResult,
       'notes': _notes.text.trim(),
+      'by': existing?['by'] ?? appState.currentUserName,
       'createdAt':
           existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
     };
@@ -912,9 +947,14 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
             Builder(builder: (_) {
               final c = items[i];
               final res = (c['result'] ?? 'Pending').toString().trim();
-              final isNoGrowth = res.toLowerCase().contains('no growth');
-              final isPending = res.isEmpty || res.toLowerCase() == 'pending';
+              final isNoGrowth = res.toLowerCase().contains('no growth') ||
+                  c['status'] == 'No Growth';
+              final isPending = !isNoGrowth &&
+                  (res.isEmpty ||
+                      res.toLowerCase() == 'pending' ||
+                      c['status'] == 'Pending');
               final dayCount = _daysSinceCollection((c['date'] ?? '').toString());
+              final source = (c['source'] ?? '').toString().trim();
               final statusColor = isNoGrowth
                   ? const Color(0xFF16A34A)
                   : isPending
@@ -927,47 +967,92 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
                       : res;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
-                  child: ListTile(
+                child: Material(
+                  color: MC.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
                     onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
-                    title: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '${c['type'] ?? 'Culture'} culture',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: MC.borderOf(context)),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border(
+                          left: BorderSide(color: statusColor, width: 4),
                         ),
-                        if (dayCount != null)
-                          StatusChip(
-                            'Day $dayCount',
-                            MC.accentOf(context),
-                            icon: Icons.calendar_today,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${c['type'] ?? 'Culture'} culture',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800),
+                                    ),
+                                    if (dayCount != null)
+                                      StatusChip(
+                                        'Day $dayCount',
+                                        MC.accentOf(context),
+                                        icon: Icons.calendar_today,
+                                      ),
+                                    if (source.isNotEmpty)
+                                      StatusChip(source, const Color(0xFF0284C7)),
+                                    StatusChip(
+                                      isNoGrowth
+                                          ? 'Normal'
+                                          : isPending
+                                              ? 'Pending'
+                                              : 'Growth',
+                                      statusColor,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  '${c['date'] ?? ''} · Result: $statusLabel',
+                                  style: TextStyle(
+                                      fontSize: 12, color: MC.textOf(context)),
+                                ),
+                                if ((c['notes'] ?? '')
+                                    .toString()
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Notes: ${c['notes']}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: MC.mutedOf(context),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        StatusChip(
-                          isNoGrowth
-                              ? 'Normal'
-                              : isPending
-                                  ? 'Pending'
-                                  : 'Growth',
-                          statusColor,
-                        ),
-                      ],
+                          if (!widget.readOnly)
+                            _rowActions(
+                              onEdit: () => _openForm(editIndex: i),
+                              onDelete: () {
+                                final next = p.records('cultures')..removeAt(i);
+                                _saveRecs(p, 'cultures', next);
+                              },
+                            ),
+                        ],
+                      ),
                     ),
-                    subtitle: Text(
-                      '${c['date'] ?? ''}\nResult: $statusLabel${(c['notes'] ?? '').toString().isEmpty ? '' : '\nNotes: ${c['notes']}'}',
-                    ),
-                    isThreeLine: true,
-                    trailing: widget.readOnly
-                        ? null
-                        : _rowActions(
-                            onEdit: () => _openForm(editIndex: i),
-                            onDelete: () {
-                              final next = p.records('cultures')..removeAt(i);
-                              _saveRecs(p, 'cultures', next);
-                            },
-                          ),
                   ),
                 ),
               );
@@ -979,14 +1064,14 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
               child: _formOpen
                   ? _inlinePanel(
                       context,
-                      title: _editIndex == null ? 'Add culture' : 'Edit culture',
+                      title: _editIndex == null ? 'Add Culture' : 'Edit Culture',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           DropdownButtonFormField<String>(
                             initialValue: _type,
                             decoration: const InputDecoration(
-                                labelText: 'Culture type'),
+                                labelText: 'Culture Type *'),
                             items: _options
                                 .map((x) => DropdownMenuItem(
                                     value: x, child: Text(x)))
@@ -995,24 +1080,94 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
                               if (v != null) setState(() => _type = v);
                             },
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Source / Site *',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: MC.headingOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 6, runSpacing: 5, children: [
+                            for (final src in _sources)
+                              ChoiceChip(
+                                label: Text(src,
+                                    style: const TextStyle(fontSize: 11.5)),
+                                selected: _source == src,
+                                selectedColor: MC
+                                    .accentOf(context)
+                                    .withValues(alpha: 0.16),
+                                onSelected: (_) =>
+                                    setState(() => _source = src),
+                              ),
+                          ]),
+                          const SizedBox(height: 10),
                           DatePickerTextField(
                             controller: _date,
-                            label: 'Collection date / time',
+                            label: 'Collection Date & Time *',
                             includeTime: true,
                           ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Result / Status *',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: MC.headingOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 6, runSpacing: 5, children: [
+                            for (final st in _statuses)
+                              ChoiceChip(
+                                label: Text(
+                                  st == 'No Growth'
+                                      ? 'No Growth (Normal)'
+                                      : st == 'Growth'
+                                          ? 'Positive / Growth'
+                                          : 'Pending',
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                selected: _status == st,
+                                selectedColor: (st == 'No Growth'
+                                        ? const Color(0xFF16A34A)
+                                        : st == 'Growth'
+                                            ? const Color(0xFFDC2626)
+                                            : const Color(0xFFD97706))
+                                    .withValues(alpha: 0.16),
+                                onSelected: (_) => setState(() {
+                                  _status = st;
+                                  if (st == 'No Growth') {
+                                    _result.text = 'No Growth';
+                                  } else if (st == 'Pending' &&
+                                      _result.text.trim() == 'No Growth') {
+                                    _result.text = 'Pending';
+                                  }
+                                }),
+                              ),
+                          ]),
                           const SizedBox(height: 8),
                           TextField(
                             controller: _result,
                             decoration: InputDecoration(
-                              labelText: 'Result (select or type)',
+                              labelText: 'Result Details (select or type)',
                               hintText: 'No Growth (Normal) or organism',
                               suffixIcon: PopupMenuButton<String>(
                                 tooltip: 'Common culture results',
                                 icon: const Icon(
                                     Icons.arrow_drop_down_circle_outlined),
-                                onSelected: (val) =>
-                                    setState(() => _result.text = val),
+                                onSelected: (val) => setState(() {
+                                  _result.text = val;
+                                  if (val == 'No Growth') {
+                                    _status = 'No Growth';
+                                  } else if (val == 'Pending') {
+                                    _status = 'Pending';
+                                  } else {
+                                    _status = 'Growth';
+                                  }
+                                }),
                                 itemBuilder: (_) => [
                                   for (final r in _commonResults)
                                     PopupMenuItem(
@@ -1044,14 +1199,17 @@ class _InlineCultureSectionState extends State<InlineCultureSection> {
                                 ],
                               ),
                             ),
-                            minLines: 2,
-                            maxLines: 4,
+                            minLines: 1,
+                            maxLines: 3,
                           ),
                           const SizedBox(height: 8),
                           TextField(
                             controller: _notes,
-                            decoration:
-                                const InputDecoration(labelText: 'Notes'),
+                            decoration: const InputDecoration(
+                              labelText: 'Notes / Clinical Indication',
+                              hintText:
+                                  'e.g. Ordered due to temp instability / maternal PROM',
+                            ),
                             minLines: 2,
                             maxLines: 3,
                           ),
@@ -1104,8 +1262,12 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
   bool _formOpen = false;
   int? _editIndex;
   String _type = 'PRBCs';
+  bool _crossmatched = true;
+  bool _irradiated = false;
   final _date = TextEditingController();
   final _volume = TextEditingController();
+  final _duration = TextEditingController();
+  final _bagNumber = TextEditingController();
   final _notes = TextEditingController();
 
   Patient get p => widget.patient;
@@ -1114,6 +1276,8 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
   void dispose() {
     _date.dispose();
     _volume.dispose();
+    _duration.dispose();
+    _bagNumber.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -1127,10 +1291,14 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
       _formOpen = true;
       _editIndex = editIndex;
       _type = _options.contains(prevType) ? prevType : 'PRBCs';
+      _crossmatched = existing?['crossmatched'] != false;
+      _irradiated = existing?['irradiated'] == true;
       _date.text = (existing?['date'] ??
               DateTime.now().toString().substring(0, 16))
           .toString();
       _volume.text = (existing?['volume'] ?? '').toString();
+      _duration.text = (existing?['duration'] ?? '').toString();
+      _bagNumber.text = (existing?['bagNumber'] ?? '').toString();
       _notes.text = (existing?['notes'] ?? '').toString();
     });
   }
@@ -1149,7 +1317,12 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
       'type': _type,
       'date': _date.text.trim(),
       'volume': _volume.text.trim(),
+      'duration': _duration.text.trim(),
+      'bagNumber': _bagNumber.text.trim(),
+      'crossmatched': _crossmatched,
+      'irradiated': _irradiated,
       'notes': _notes.text.trim(),
+      'by': existing?['by'] ?? appState.currentUserName,
       'createdAt':
           existing?['createdAt'] ?? DateTime.now().millisecondsSinceEpoch,
     };
@@ -1165,6 +1338,13 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
   @override
   Widget build(BuildContext context) {
     final items = p.records('blood_products');
+    final wtKg = parseWeightKg(p.g('weight'));
+    final volNum = double.tryParse(
+        _volume.text.trim().replaceAll(RegExp(r'[^0-9.]'), ''));
+    final perKgText = (wtKg != null && wtKg > 0 && volNum != null && volNum > 0)
+        ? '~${(volNum / wtKg).toStringAsFixed(1)} mL/kg for ${(wtKg * 1000).round()}g'
+        : null;
+
     return SectionCard(
       title: 'Blood Products',
       child: Column(
@@ -1173,30 +1353,102 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
           if (items.isEmpty && !_formOpen)
             const Text('No data yet', style: TextStyle(color: MC.muted)),
           for (var i = items.length - 1; i >= 0; i--)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
-                  title: Text(
-                    '${items[i]['type'] ?? 'Product'} — ${items[i]['volume'] ?? '-'} ml',
-                  ),
-                  subtitle: Text(
-                    '${items[i]['date'] ?? ''}${(items[i]['notes'] ?? '').toString().isEmpty ? '' : '\n${items[i]['notes']}'}',
-                  ),
-                  trailing: widget.readOnly
-                      ? null
-                      : _rowActions(
-                          onEdit: () => _openForm(editIndex: i),
-                          onDelete: () {
-                            final next = p.records('blood_products')
-                              ..removeAt(i);
-                            _saveRecs(p, 'blood_products', next);
-                          },
+            Builder(builder: (_) {
+              final bp = items[i];
+              final bag = (bp['bagNumber'] ?? '').toString().trim();
+              final dur = (bp['duration'] ?? '').toString().trim();
+              final xm = bp['crossmatched'] == true;
+              final irr = bp['irradiated'] == true;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: MC.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: widget.readOnly ? null : () => _openForm(editIndex: i),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: MC.borderOf(context)),
+                      ),
+                      foregroundDecoration: const BoxDecoration(
+                        borderRadius: BorderRadius.all(Radius.circular(14)),
+                        border: Border(
+                          left: BorderSide(color: Color(0xFFDC2626), width: 4),
                         ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(spacing: 6, runSpacing: 4, children: [
+                                  Text(
+                                    '${bp['type'] ?? 'Product'} — ${bp['volume'] ?? '-'} mL',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800),
+                                  ),
+                                  if (xm)
+                                    const StatusChip(
+                                      'Crossmatched',
+                                      Color(0xFF0284C7),
+                                    ),
+                                  if (irr)
+                                    const StatusChip(
+                                      'Irradiated',
+                                      Color(0xFF7C3AED),
+                                    ),
+                                ]),
+                                const SizedBox(height: 4),
+                                Text(
+                                  [
+                                    if ((bp['date'] ?? '')
+                                        .toString()
+                                        .trim()
+                                        .isNotEmpty)
+                                      '${bp['date']}',
+                                    if (dur.isNotEmpty) dur,
+                                    if (bag.isNotEmpty) 'Bag: $bag',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                      fontSize: 12, color: MC.textOf(context)),
+                                ),
+                                if ((bp['notes'] ?? '')
+                                    .toString()
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${bp['notes']}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: MC.mutedOf(context),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (!widget.readOnly)
+                            _rowActions(
+                              onEdit: () => _openForm(editIndex: i),
+                              onDelete: () {
+                                final next = p.records('blood_products')
+                                  ..removeAt(i);
+                                _saveRecs(p, 'blood_products', next);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
           if (!widget.readOnly)
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -1205,15 +1457,15 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
                   ? _inlinePanel(
                       context,
                       title: _editIndex == null
-                          ? 'Add blood product'
-                          : 'Edit blood product',
+                          ? 'Add Blood Product'
+                          : 'Edit Blood Product',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           DropdownButtonFormField<String>(
                             initialValue: _type,
-                            decoration:
-                                const InputDecoration(labelText: 'Product'),
+                            decoration: const InputDecoration(
+                                labelText: 'Product Type *'),
                             items: _options
                                 .map((x) => DropdownMenuItem(
                                     value: x, child: Text(x)))
@@ -1223,29 +1475,87 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
                             },
                           ),
                           const SizedBox(height: 8),
-                          Row(children: [
-                            Expanded(
-                              child: DatePickerTextField(
-                                controller: _date,
-                                label: 'Date / time',
-                                includeTime: true,
+                          DatePickerTextField(
+                            controller: _date,
+                            label: 'Date & Time Administered *',
+                            includeTime: true,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TextField(
+                                      controller: _volume,
+                                      decoration: const InputDecoration(
+                                          labelText: 'Volume (mL) *',
+                                          hintText: 'e.g. 15'),
+                                      keyboardType: TextInputType.number,
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                    if (perKgText != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: Text(
+                                          perKgText,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: MC.accentOf(context),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: _duration,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Duration / Rate',
+                                    hintText: 'e.g. Over 3 hrs',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _bagNumber,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit / Bag Number',
+                              hintText: 'e.g. Bag # PR-88421',
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _volume,
-                                decoration: const InputDecoration(
-                                    labelText: 'Volume (ml)'),
-                                keyboardType: TextInputType.number,
-                              ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 8, children: [
+                            FilterChip(
+                              label: const Text('Crossmatched',
+                                  style: TextStyle(fontSize: 11.5)),
+                              selected: _crossmatched,
+                              onSelected: (v) =>
+                                  setState(() => _crossmatched = v),
+                            ),
+                            FilterChip(
+                              label: const Text('Irradiated',
+                                  style: TextStyle(fontSize: 11.5)),
+                              selected: _irradiated,
+                              onSelected: (v) =>
+                                  setState(() => _irradiated = v),
                             ),
                           ]),
                           const SizedBox(height: 8),
                           TextField(
                             controller: _notes,
-                            decoration:
-                                const InputDecoration(labelText: 'Notes'),
+                            decoration: const InputDecoration(
+                              labelText: 'Notes / Transfusion Checks',
+                              hintText:
+                                  'Pre-transfusion vitals checked. Double nurse verification complete.',
+                            ),
                             minLines: 2,
                             maxLines: 3,
                           ),
@@ -1256,9 +1566,10 @@ class _InlineBloodProductSectionState extends State<InlineBloodProductSection> {
                               child: const Text('Cancel'),
                             ),
                             const SizedBox(width: 8),
-                            FilledButton(
+                            FilledButton.icon(
                               onPressed: _save,
-                              child: const Text('Save'),
+                              icon: const Icon(Icons.check_rounded, size: 17),
+                              label: const Text('Save Product'),
                             ),
                           ]),
                         ],

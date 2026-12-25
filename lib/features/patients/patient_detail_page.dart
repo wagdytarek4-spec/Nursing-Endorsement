@@ -857,12 +857,13 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
 
         return Scaffold(
           appBar: AppBar(
+            titleSpacing: 0,
             title: Text(
               p.g('name'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w800,
                 color: MC.headingOf(context),
               ),
@@ -1095,6 +1096,16 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                         ),
                       ),
                   ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    p.g('name'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      height: 1.25,
+                      color: MC.headingOf(context),
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   // Compact 3-column mini-boxes grid (matching screenshot #5)
                   LayoutBuilder(builder: (context, constraints) {
