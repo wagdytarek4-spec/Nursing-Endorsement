@@ -54,14 +54,14 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 4Fr Double Lumen',
     depthHint: 'e.g. 5.0 cm · X-ray confirmed',
     sites: [
-      _AnatomicalSite('r_ijv', 'Right Neck (IJV)', 0.45, 0.305),
-      _AnatomicalSite('l_ijv', 'Left Neck (IJV)', 0.55, 0.305),
-      _AnatomicalSite('r_subclavian', 'Right Subclavian', 0.42, 0.355),
-      _AnatomicalSite('l_subclavian', 'Left Subclavian', 0.58, 0.355),
-      _AnatomicalSite('r_picc', 'Right Arm (PICC)', 0.28, 0.40),
-      _AnatomicalSite('l_picc', 'Left Arm (PICC)', 0.72, 0.40),
-      _AnatomicalSite('r_femoral', 'Right Femoral', 0.44, 0.64),
-      _AnatomicalSite('l_femoral', 'Left Femoral', 0.56, 0.64),
+      _AnatomicalSite('r_ijv', 'Right Neck (IJV)', 0.445, 0.368),
+      _AnatomicalSite('l_ijv', 'Left Neck (IJV)', 0.555, 0.368),
+      _AnatomicalSite('r_subclavian', 'Right Subclavian', 0.415, 0.402),
+      _AnatomicalSite('l_subclavian', 'Left Subclavian', 0.585, 0.402),
+      _AnatomicalSite('r_picc', 'Right Arm (PICC)', 0.30, 0.46),
+      _AnatomicalSite('l_picc', 'Left Arm (PICC)', 0.70, 0.46),
+      _AnatomicalSite('r_femoral', 'Right Femoral', 0.435, 0.675),
+      _AnatomicalSite('l_femoral', 'Left Femoral', 0.565, 0.675),
     ],
   ),
   _ConnectionTypeSpec(
@@ -74,9 +74,9 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 3.5Fr / 5Fr Dual',
     depthHint: 'e.g. 8.5 cm',
     sites: [
-      _AnatomicalSite('umb_uvc', 'Umbilical Stump (UVC)', 0.50, 0.525),
-      _AnatomicalSite('umb_uac', 'Umbilical Stump (UAC)', 0.50, 0.545),
-      _AnatomicalSite('umb_dual', 'Umbilical Stump (UVC + UAC)', 0.50, 0.535),
+      _AnatomicalSite('umb_uvc', 'Umbilical Stump (UVC)', 0.50, 0.558),
+      _AnatomicalSite('umb_uac', 'Umbilical Stump (UAC)', 0.50, 0.575),
+      _AnatomicalSite('umb_dual', 'Umbilical Stump (UVC + UAC)', 0.50, 0.565),
     ],
   ),
   _ConnectionTypeSpec(
@@ -88,9 +88,9 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 5Fr / 6Fr',
     depthHint: 'e.g. 14 cm',
     sites: [
-      _AnatomicalSite('r_nostril_ng', 'Right Nostril (NG)', 0.48, 0.228),
-      _AnatomicalSite('l_nostril_ng', 'Left Nostril (NG)', 0.52, 0.228),
-      _AnatomicalSite('mouth_og', 'Mouth (OG)', 0.50, 0.262),
+      _AnatomicalSite('r_nostril_ng', 'Right Nostril (NG)', 0.483, 0.308),
+      _AnatomicalSite('l_nostril_ng', 'Left Nostril (NG)', 0.517, 0.308),
+      _AnatomicalSite('mouth_og', 'Mouth (OG)', 0.50, 0.338),
     ],
   ),
   _ConnectionTypeSpec(
@@ -103,11 +103,11 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 8Fr / 10Fr Pigtail',
     depthHint: 'e.g. 4 cm · Underwater seal',
     sites: [
-      _AnatomicalSite('r_4ics', 'Right 4th ICS', 0.39, 0.415),
-      _AnatomicalSite('l_4ics', 'Left 4th ICS', 0.61, 0.415),
-      _AnatomicalSite('r_axillary', 'Right Mid-Axillary', 0.365, 0.45),
-      _AnatomicalSite('l_axillary', 'Left Mid-Axillary', 0.635, 0.45),
-      _AnatomicalSite('subcostal', 'Epigastric / Drain', 0.50, 0.475),
+      _AnatomicalSite('r_4ics', 'Right 4th ICS', 0.395, 0.47),
+      _AnatomicalSite('l_4ics', 'Left 4th ICS', 0.605, 0.47),
+      _AnatomicalSite('r_axillary', 'Right Mid-Axillary', 0.37, 0.495),
+      _AnatomicalSite('l_axillary', 'Left Mid-Axillary', 0.63, 0.495),
+      _AnatomicalSite('subcostal', 'Epigastric / Drain', 0.50, 0.51),
     ],
   ),
   _ConnectionTypeSpec(
@@ -119,15 +119,15 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 24G Yellow / 26G',
     depthHint: 'e.g. Patent · secured',
     sites: [
-      _AnatomicalSite('r_hand', 'Right Hand', 0.22, 0.44),
-      _AnatomicalSite('l_hand', 'Left Hand', 0.78, 0.44),
-      _AnatomicalSite('r_forearm', 'Right Forearm', 0.27, 0.42),
-      _AnatomicalSite('l_forearm', 'Left Forearm', 0.73, 0.42),
-      _AnatomicalSite('r_foot', 'Right Foot', 0.37, 0.855),
-      _AnatomicalSite('l_foot', 'Left Foot', 0.63, 0.855),
-      _AnatomicalSite('r_leg', 'Right Leg', 0.40, 0.78),
-      _AnatomicalSite('l_leg', 'Left Leg', 0.60, 0.78),
-      _AnatomicalSite('scalp', 'Scalp Vein', 0.44, 0.145),
+      _AnatomicalSite('r_hand', 'Right Hand', 0.26, 0.388),
+      _AnatomicalSite('l_hand', 'Left Hand', 0.74, 0.388),
+      _AnatomicalSite('r_forearm', 'Right Forearm', 0.29, 0.445),
+      _AnatomicalSite('l_forearm', 'Left Forearm', 0.71, 0.445),
+      _AnatomicalSite('r_foot', 'Right Foot', 0.395, 0.84),
+      _AnatomicalSite('l_foot', 'Left Foot', 0.605, 0.84),
+      _AnatomicalSite('r_leg', 'Right Leg', 0.375, 0.765),
+      _AnatomicalSite('l_leg', 'Left Leg', 0.625, 0.765),
+      _AnatomicalSite('scalp', 'Scalp Vein', 0.43, 0.215),
     ],
   ),
   _ConnectionTypeSpec(
@@ -140,9 +140,9 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 3.0 mm ID',
     depthHint: 'e.g. 7.5 cm at lip',
     sites: [
-      _AnatomicalSite('ett_oral', 'Mouth (Oral ETT)', 0.50, 0.262),
-      _AnatomicalSite('ett_r_nasal', 'Right Nostril (Nasal ETT)', 0.48, 0.228),
-      _AnatomicalSite('ett_l_nasal', 'Left Nostril (Nasal ETT)', 0.52, 0.228),
+      _AnatomicalSite('ett_oral', 'Mouth (Oral ETT)', 0.50, 0.338),
+      _AnatomicalSite('ett_r_nasal', 'Right Nostril (Nasal ETT)', 0.483, 0.308),
+      _AnatomicalSite('ett_l_nasal', 'Left Nostril (Nasal ETT)', 0.517, 0.308),
     ],
   ),
   _ConnectionTypeSpec(
@@ -154,7 +154,7 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. 5Fr / 6Fr',
     depthHint: 'e.g. Clear urine output',
     sites: [
-      _AnatomicalSite('urethral', 'Urethral', 0.50, 0.665),
+      _AnatomicalSite('urethral', 'Urethral', 0.50, 0.725),
     ],
   ),
   _ConnectionTypeSpec(
@@ -166,11 +166,11 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. Neonatal probe',
     depthHint: 'e.g. Rotate q4h',
     sites: [
-      _AnatomicalSite('po_r_hand', 'Right Hand (Pre-ductal)', 0.22, 0.44),
-      _AnatomicalSite('po_l_hand', 'Left Hand', 0.78, 0.44),
-      _AnatomicalSite('po_r_foot', 'Right Foot (Post-ductal)', 0.37, 0.855),
-      _AnatomicalSite('po_l_foot', 'Left Foot', 0.63, 0.855),
-      _AnatomicalSite('ecg_chest', 'Chest ECG Leads', 0.50, 0.40),
+      _AnatomicalSite('po_r_hand', 'Right Hand (Pre-ductal)', 0.26, 0.388),
+      _AnatomicalSite('po_l_hand', 'Left Hand', 0.74, 0.388),
+      _AnatomicalSite('po_r_foot', 'Right Foot (Post-ductal)', 0.395, 0.84),
+      _AnatomicalSite('po_l_foot', 'Left Foot', 0.605, 0.84),
+      _AnatomicalSite('ecg_chest', 'Chest ECG Leads', 0.50, 0.445),
     ],
   ),
   _ConnectionTypeSpec(
@@ -182,13 +182,13 @@ const List<_ConnectionTypeSpec> _connectionSpecs = [
     sizeHint: 'e.g. Size / spec',
     depthHint: 'e.g. Depth / fixation',
     sites: [
-      _AnatomicalSite('other_r_chest', 'Right Chest', 0.42, 0.41),
-      _AnatomicalSite('other_l_chest', 'Left Chest', 0.58, 0.41),
-      _AnatomicalSite('other_abdomen', 'Abdomen', 0.50, 0.50),
-      _AnatomicalSite('other_r_arm', 'Right Arm', 0.26, 0.42),
-      _AnatomicalSite('other_l_arm', 'Left Arm', 0.74, 0.42),
-      _AnatomicalSite('other_r_leg', 'Right Leg', 0.40, 0.78),
-      _AnatomicalSite('other_l_leg', 'Left Leg', 0.60, 0.78),
+      _AnatomicalSite('other_r_chest', 'Right Chest', 0.41, 0.46),
+      _AnatomicalSite('other_l_chest', 'Left Chest', 0.59, 0.46),
+      _AnatomicalSite('other_abdomen', 'Abdomen', 0.50, 0.535),
+      _AnatomicalSite('other_r_arm', 'Right Arm', 0.29, 0.445),
+      _AnatomicalSite('other_l_arm', 'Left Arm', 0.71, 0.445),
+      _AnatomicalSite('other_r_leg', 'Right Leg', 0.375, 0.765),
+      _AnatomicalSite('other_l_leg', 'Left Leg', 0.625, 0.765),
     ],
   ),
 ];
@@ -517,138 +517,242 @@ class _ConnectionVisualSectionState extends State<ConnectionVisualSection> {
           ]),
           const SizedBox(height: 8),
           SizedBox(
-            height: 290,
+            height: 360,
             width: double.infinity,
             child: LayoutBuilder(builder: (context, constraints) {
               final w = constraints.maxWidth;
               final h = constraints.maxHeight;
+              // Centered 3:4 portrait box locked to the actual baby image aspect ratio.
+              final maxImgW = w * 0.52;
+              final imgH = (maxImgW * 4 / 3) <= h ? (maxImgW * 4 / 3) : h;
+              final imgW = imgH * 3 / 4;
+              final imgLeft = (w - imgW) / 2;
+              final imgTop = (h - imgH) / 2;
+              final calloutMaxW = ((imgLeft - 8).clamp(78.0, 190.0));
+
+              Offset pinOffset(_AnatomicalSite s) =>
+                  Offset(imgLeft + imgW * s.x, imgTop + imgH * s.y);
 
               // Split saved markers cleanly into left/right callout stacks.
-              final leftLabels = <Map<String, dynamic>>[];
-              final rightLabels = <Map<String, dynamic>>[];
-              for (final rec in items) {
+              final leftEntries = <(int, Map<String, dynamic>, _AnatomicalSite)>[];
+              final rightEntries = <(int, Map<String, dynamic>, _AnatomicalSite)>[];
+              for (var idx = 0; idx < items.length; idx++) {
+                final rec = items[idx];
                 final s = _findSiteForRecord(rec);
                 if (s == null) continue;
                 if (s.x <= 0.5) {
-                  leftLabels.add(rec);
+                  leftEntries.add((idx, rec, s));
                 } else {
-                  rightLabels.add(rec);
+                  rightEntries.add((idx, rec, s));
                 }
+              }
+              leftEntries.sort((a, b) => a.$3.y.compareTo(b.$3.y));
+              rightEntries.sort((a, b) => a.$3.y.compareTo(b.$3.y));
+
+              final leaderSegments = <_LeaderSegment>[];
+              final leftStep = leftEntries.isEmpty
+                  ? 80.0
+                  : (h - 24) / leftEntries.length.clamp(1, 5);
+              for (var i = 0; i < leftEntries.length && i < 5; i++) {
+                final (_, rec, s) = leftEntries[i];
+                final spec = _specForType((rec['type'] ?? '').toString());
+                final pin = pinOffset(s);
+                final cardY = (14 + i * leftStep + 26).clamp(24.0, h - 24.0);
+                leaderSegments.add(_LeaderSegment(
+                  from: pin,
+                  elbow: Offset(imgLeft - 4, pin.dy),
+                  to: Offset(calloutMaxW, cardY),
+                  color: spec.color,
+                ));
+              }
+              final rightStep = rightEntries.isEmpty
+                  ? 80.0
+                  : (h - 24) / rightEntries.length.clamp(1, 5);
+              for (var i = 0; i < rightEntries.length && i < 5; i++) {
+                final (_, rec, s) = rightEntries[i];
+                final spec = _specForType((rec['type'] ?? '').toString());
+                final pin = pinOffset(s);
+                final cardY = (14 + i * rightStep + 26).clamp(24.0, h - 24.0);
+                leaderSegments.add(_LeaderSegment(
+                  from: pin,
+                  elbow: Offset(imgLeft + imgW + 4, pin.dy),
+                  to: Offset(w - calloutMaxW, cardY),
+                  color: spec.color,
+                ));
               }
 
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // Vector baby silhouette + leader lines
+                  // Real medical-editorial newborn incubator illustration
+                  Positioned(
+                    left: imgLeft,
+                    top: imgTop,
+                    width: imgW,
+                    height: imgH,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.asset(
+                        'assets/images/nicu_baby_map.jpg',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                  // Crisp anatomical R / L labels on crib edges
+                  Positioned(
+                    left: imgLeft + 6,
+                    top: imgTop + 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'R',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: imgLeft + 6,
+                    top: imgTop + 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'L',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Leader lines from pins directly to side callout boxes
                   Positioned.fill(
-                    child: CustomPaint(
-                      painter: _BabyAnatomyPainter(
-                        isDark: MC.isDark(context),
-                        accent: MC.accentOf(context),
-                      ),
-                    ),
-                  ),
-                  // Subtle R / L anatomical orientation markers
-                  Positioned(
-                    left: w * 0.19,
-                    top: 6,
-                    child: Text(
-                      'R',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: MC.mutedOf(context),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: w * 0.19,
-                    top: 6,
-                    child: Text(
-                      'L',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: MC.mutedOf(context),
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _LeaderLinesPainter(leaderSegments),
                       ),
                     ),
                   ),
                   // Available selectable site dots while adding/editing
                   if (_formOpen)
                     for (final site in _activeSpec.sites)
-                      Positioned(
-                        left: w * site.x - 11,
-                        top: h * site.y - 11,
-                        child: GestureDetector(
-                          onTap: () => _selectSite(site),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: site.key == _selectedSiteKey
-                                  ? _activeSpec.color.withValues(alpha: 0.28)
-                                  : Colors.white.withValues(alpha: 0.72),
-                              border: Border.all(
-                                color: _activeSpec.color,
-                                width: site.key == _selectedSiteKey ? 2.4 : 1.2,
-                              ),
-                            ),
+                      Builder(builder: (_) {
+                        final pt = pinOffset(site);
+                        final isSel = site.key == _selectedSiteKey;
+                        return Positioned(
+                          left: pt.dx - 12,
+                          top: pt.dy - 12,
+                          child: GestureDetector(
+                            onTap: () => _selectSite(site),
                             child: Container(
-                              width: site.key == _selectedSiteKey ? 10 : 6,
-                              height: site.key == _selectedSiteKey ? 10 : 6,
+                              width: 24,
+                              height: 24,
+                              alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: _activeSpec.color,
+                                color: isSel
+                                    ? _activeSpec.color.withValues(alpha: 0.30)
+                                    : Colors.white.withValues(alpha: 0.78),
+                                border: Border.all(
+                                  color: _activeSpec.color,
+                                  width: isSel ? 2.5 : 1.4,
+                                ),
+                                boxShadow: isSel
+                                    ? [
+                                        BoxShadow(
+                                          color: _activeSpec.color
+                                              .withValues(alpha: 0.5),
+                                          blurRadius: 10,
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Container(
+                                width: isSel ? 10 : 6,
+                                height: isSel ? 10 : 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: _activeSpec.color,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                  // Saved connection pins (colored dots directly on the body)
+                        );
+                      }),
+                  // Saved connection pins (glowing colored dots on the baby)
                   for (final rec in items)
                     Builder(builder: (_) {
                       final site = _findSiteForRecord(rec);
                       if (site == null) return const SizedBox.shrink();
                       final spec = _specForType((rec['type'] ?? '').toString());
+                      final pt = pinOffset(site);
                       return Positioned(
-                        left: w * site.x - 7,
-                        top: h * site.y - 7,
+                        left: pt.dx - 9,
+                        top: pt.dy - 9,
                         child: Tooltip(
                           message:
                               '${spec.shortLabel} · ${site.label}${(rec['size'] ?? '').toString().isNotEmpty ? ' · ${rec['size']}' : ''}',
                           child: Container(
-                            width: 14,
-                            height: 14,
+                            width: 18,
+                            height: 18,
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: spec.color,
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: spec.color.withValues(alpha: 0.45),
-                                  blurRadius: 6,
-                                ),
-                              ],
+                              color: spec.color.withValues(alpha: 0.28),
+                            ),
+                            child: Container(
+                              width: 11,
+                              height: 11,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: spec.color,
+                                border:
+                                    Border.all(color: Colors.white, width: 1.8),
+                              ),
                             ),
                           ),
                         ),
                       );
                     }),
-                  // Compact callout chips on Left margin (baby RIGHT side)
-                  for (var idx = 0; idx < leftLabels.length && idx < 4; idx++)
+                  // Rich callout cards on Left margin (baby RIGHT side)
+                  for (var i = 0; i < leftEntries.length && i < 5; i++)
                     Positioned(
-                      left: 2,
-                      top: 26 + idx * 62.0,
-                      child: _calloutChip(leftLabels[idx], maxWidth: w * 0.27),
+                      left: 0,
+                      top: (14 + i * leftStep).clamp(0.0, h - 64.0),
+                      child: _calloutChip(
+                        leftEntries[i].$2,
+                        maxWidth: calloutMaxW,
+                        onTap: widget.readOnly
+                            ? null
+                            : () => _openForm(editIndex: leftEntries[i].$1),
+                      ),
                     ),
-                  // Compact callout chips on Right margin (baby LEFT side)
-                  for (var idx = 0; idx < rightLabels.length && idx < 4; idx++)
+                  // Rich callout cards on Right margin (baby LEFT side)
+                  for (var i = 0; i < rightEntries.length && i < 5; i++)
                     Positioned(
-                      right: 2,
-                      top: 26 + idx * 62.0,
-                      child: _calloutChip(rightLabels[idx], maxWidth: w * 0.27),
+                      right: 0,
+                      top: (14 + i * rightStep).clamp(0.0, h - 64.0),
+                      child: _calloutChip(
+                        rightEntries[i].$2,
+                        maxWidth: calloutMaxW,
+                        onTap: widget.readOnly
+                            ? null
+                            : () => _openForm(editIndex: rightEntries[i].$1),
+                      ),
                     ),
                 ],
               );
@@ -691,53 +795,80 @@ class _ConnectionVisualSectionState extends State<ConnectionVisualSection> {
     );
   }
 
-  Widget _calloutChip(Map<String, dynamic> rec, {required double maxWidth}) {
+  Widget _calloutChip(
+    Map<String, dynamic> rec, {
+    required double maxWidth,
+    VoidCallback? onTap,
+  }) {
     final spec = _specForType((rec['type'] ?? '').toString());
     final loc = (rec['location'] ?? '').toString().trim();
     final size = (rec['size'] ?? '').toString().trim();
-    return Container(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: MC.surfaceOf(context).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: spec.color.withValues(alpha: 0.6)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 4,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            spec.shortLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              color: spec.color,
+    final depth = (rec['secured'] ?? '').toString().trim();
+    final inf = (rec['infusion'] ?? rec['notes'] ?? '').toString().trim();
+    final specLine = [
+      if (size.isNotEmpty) size,
+      if (depth.isNotEmpty) '@ $depth',
+    ].join(' ');
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+        decoration: BoxDecoration(
+          color: MC.surfaceOf(context).withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: spec.color.withValues(alpha: 0.72), width: 1.1),
+          boxShadow: [
+            BoxShadow(
+              color: spec.color.withValues(alpha: 0.14),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
-          ),
-          if (loc.isNotEmpty)
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(
-              loc,
+              spec.shortLabel.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 8.5, color: MC.textOf(context)),
+              style: TextStyle(
+                fontSize: 8.8,
+                fontWeight: FontWeight.w800,
+                color: spec.color,
+                letterSpacing: 0.2,
+              ),
             ),
-          if (size.isNotEmpty)
-            Text(
-              size,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 8, color: MC.mutedOf(context)),
-            ),
-        ],
+            if (loc.isNotEmpty)
+              Text(
+                loc,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 8.3,
+                  fontWeight: FontWeight.w600,
+                  color: MC.textOf(context),
+                ),
+              ),
+            if (specLine.isNotEmpty)
+              Text(
+                specLine,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 7.8, color: MC.mutedOf(context)),
+              ),
+            if (inf.isNotEmpty)
+              Text(
+                inf,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 7.5, color: MC.mutedOf(context)),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1127,247 +1258,57 @@ class _ConnectionVisualSectionState extends State<ConnectionVisualSection> {
   }
 }
 
-/// Symmetrical supine newborn silhouette inside a pastel incubator crib.
-/// Pure vector rendering guarantees exact pin coordinates across every screen.
-class _BabyAnatomyPainter extends CustomPainter {
-  final bool isDark;
-  final Color accent;
+class _LeaderSegment {
+  final Offset from;
+  final Offset elbow;
+  final Offset to;
+  final Color color;
 
-  _BabyAnatomyPainter({required this.isDark, required this.accent});
+  const _LeaderSegment({
+    required this.from,
+    required this.elbow,
+    required this.to,
+    required this.color,
+  });
+}
+
+/// Draws crisp colored leader lines connecting each anatomical body pin
+/// directly to its detailed side callout box.
+class _LeaderLinesPainter extends CustomPainter {
+  final List<_LeaderSegment> segments;
+  _LeaderLinesPainter(this.segments);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final cx = w * 0.5;
+    for (final s in segments) {
+      final path = Path()
+        ..moveTo(s.from.dx, s.from.dy)
+        ..lineTo(s.elbow.dx, s.elbow.dy)
+        ..lineTo(s.to.dx, s.to.dy);
 
-    final cribRect = RRect.fromRectAndRadius(
-      Rect.fromLTRB(w * 0.25, h * 0.03, w * 0.75, h * 0.96),
-      const Radius.circular(24),
-    );
-    canvas.drawRRect(
-      cribRect,
-      Paint()
-        ..color = isDark ? const Color(0xFF172B3A) : const Color(0xFFFFFFFF),
-    );
-    canvas.drawRRect(
-      cribRect,
-      Paint()
-        ..color = isDark ? const Color(0xFF2B465E) : const Color(0xFFCBD5E1)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-
-    final skinPaint = Paint()
-      ..color = isDark ? const Color(0xFFD7A98C) : const Color(0xFFF6CBB0);
-    final outlinePaint = Paint()
-      ..color = isDark ? const Color(0xFF8C624A) : const Color(0xFFC99272)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Legs (bent outward gently)
-    final rLeg = Path()
-      ..moveTo(cx - w * 0.065, h * 0.65)
-      ..quadraticBezierTo(cx - w * 0.14, h * 0.73, cx - w * 0.125, h * 0.84)
-      ..lineTo(cx - w * 0.065, h * 0.83)
-      ..quadraticBezierTo(cx - w * 0.075, h * 0.74, cx - w * 0.02, h * 0.66)
-      ..close();
-    final lLeg = Path()
-      ..moveTo(cx + w * 0.065, h * 0.65)
-      ..quadraticBezierTo(cx + w * 0.14, h * 0.73, cx + w * 0.125, h * 0.84)
-      ..lineTo(cx + w * 0.065, h * 0.83)
-      ..quadraticBezierTo(cx + w * 0.075, h * 0.74, cx + w * 0.02, h * 0.66)
-      ..close();
-    canvas.drawPath(rLeg, skinPaint);
-    canvas.drawPath(rLeg, outlinePaint);
-    canvas.drawPath(lLeg, skinPaint);
-    canvas.drawPath(lLeg, outlinePaint);
-
-    // Feet
-    canvas.drawOval(
-      Rect.fromCenter(
-          center: Offset(w * 0.37, h * 0.855), width: w * 0.07, height: h * 0.055),
-      skinPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-          center: Offset(w * 0.37, h * 0.855), width: w * 0.07, height: h * 0.055),
-      outlinePaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-          center: Offset(w * 0.63, h * 0.855), width: w * 0.07, height: h * 0.055),
-      skinPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-          center: Offset(w * 0.63, h * 0.855), width: w * 0.07, height: h * 0.055),
-      outlinePaint,
-    );
-
-    // Arms (symmetrical relaxed posture)
-    final rArm = Path()
-      ..moveTo(cx - w * 0.10, h * 0.35)
-      ..quadraticBezierTo(cx - w * 0.23, h * 0.36, cx - w * 0.265, h * 0.435)
-      ..lineTo(cx - w * 0.225, h * 0.46)
-      ..quadraticBezierTo(cx - w * 0.17, h * 0.40, cx - w * 0.095, h * 0.42)
-      ..close();
-    final lArm = Path()
-      ..moveTo(cx + w * 0.10, h * 0.35)
-      ..quadraticBezierTo(cx + w * 0.23, h * 0.36, cx + w * 0.265, h * 0.435)
-      ..lineTo(cx + w * 0.225, h * 0.46)
-      ..quadraticBezierTo(cx + w * 0.17, h * 0.40, cx + w * 0.095, h * 0.42)
-      ..close();
-    canvas.drawPath(rArm, skinPaint);
-    canvas.drawPath(rArm, outlinePaint);
-    canvas.drawPath(lArm, skinPaint);
-    canvas.drawPath(lArm, outlinePaint);
-
-    // Hands
-    canvas.drawCircle(Offset(w * 0.22, h * 0.44), w * 0.032, skinPaint);
-    canvas.drawCircle(Offset(w * 0.22, h * 0.44), w * 0.032, outlinePaint);
-    canvas.drawCircle(Offset(w * 0.78, h * 0.44), w * 0.032, skinPaint);
-    canvas.drawCircle(Offset(w * 0.78, h * 0.44), w * 0.032, outlinePaint);
-
-    // Torso
-    final torsoRect = RRect.fromRectAndCorners(
-      Rect.fromCenter(center: Offset(cx, h * 0.49), width: w * 0.24, height: h * 0.33),
-      topLeft: const Radius.circular(32),
-      topRight: const Radius.circular(32),
-      bottomLeft: const Radius.circular(24),
-      bottomRight: const Radius.circular(24),
-    );
-    canvas.drawRRect(torsoRect, skinPaint);
-    canvas.drawRRect(torsoRect, outlinePaint);
-
-    // Neck
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(cx, h * 0.31), width: w * 0.11, height: h * 0.065),
-        const Radius.circular(10),
-      ),
-      skinPaint,
-    );
-
-    // Ears
-    canvas.drawCircle(Offset(cx - w * 0.10, h * 0.22), w * 0.022, skinPaint);
-    canvas.drawCircle(Offset(cx - w * 0.10, h * 0.22), w * 0.022, outlinePaint);
-    canvas.drawCircle(Offset(cx + w * 0.10, h * 0.22), w * 0.022, skinPaint);
-    canvas.drawCircle(Offset(cx + w * 0.10, h * 0.22), w * 0.022, outlinePaint);
-
-    // Head
-    final headRect = Rect.fromCenter(
-      center: Offset(cx, h * 0.205),
-      width: w * 0.195,
-      height: h * 0.19,
-    );
-    canvas.drawOval(headRect, skinPaint);
-    canvas.drawOval(headRect, outlinePaint);
-
-    // Gentle hair tuft
-    final hairPaint = Paint()
-      ..color = isDark ? const Color(0xFF5D4037) : const Color(0xFF8D6E63)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, h * 0.125), width: w * 0.07, height: h * 0.03),
-      3.4,
-      2.4,
-      false,
-      hairPaint,
-    );
-
-    // Closed peaceful eyes, nose & smile
-    final facePaint = Paint()
-      ..color = isDark ? const Color(0xFF4E342E) : const Color(0xFF795548)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx - w * 0.036, h * 0.20), width: w * 0.032, height: h * 0.016),
-      0.15,
-      2.8,
-      false,
-      facePaint,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx + w * 0.036, h * 0.20), width: w * 0.032, height: h * 0.016),
-      0.15,
-      2.8,
-      false,
-      facePaint,
-    );
-    canvas.drawCircle(Offset(cx - w * 0.012, h * 0.228), 1.3, facePaint);
-    canvas.drawCircle(Offset(cx + w * 0.012, h * 0.228), 1.3, facePaint);
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, h * 0.252), width: w * 0.04, height: h * 0.022),
-      0.2,
-      2.7,
-      false,
-      facePaint,
-    );
-
-    // Soft ribcage guide arcs on chest
-    final ribPaint = Paint()
-      ..color = outlinePaint.color.withValues(alpha: 0.28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawLine(Offset(cx, h * 0.37), Offset(cx, h * 0.45), ribPaint);
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx - w * 0.055, h * 0.405), width: w * 0.09, height: h * 0.05),
-      1.6,
-      2.2,
-      false,
-      ribPaint,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx + w * 0.055, h * 0.405), width: w * 0.09, height: h * 0.05),
-      -0.7,
-      2.2,
-      false,
-      ribPaint,
-    );
-
-    // Umbilical stump mark
-    canvas.drawCircle(
-      Offset(cx, h * 0.535),
-      w * 0.018,
-      Paint()..color = outlinePaint.color.withValues(alpha: 0.45),
-    );
-
-    // Clean white newborn diaper
-    final diaper = Path()
-      ..moveTo(cx - w * 0.125, h * 0.565)
-      ..lineTo(cx + w * 0.125, h * 0.565)
-      ..quadraticBezierTo(cx + w * 0.12, h * 0.67, cx + w * 0.035, h * 0.685)
-      ..lineTo(cx - w * 0.035, h * 0.685)
-      ..quadraticBezierTo(cx - w * 0.12, h * 0.67, cx - w * 0.125, h * 0.565)
-      ..close();
-    canvas.drawPath(
-      diaper,
-      Paint()..color = isDark ? const Color(0xFFCBD5E1) : const Color(0xFFFFFFFF),
-    );
-    canvas.drawPath(
-      diaper,
-      Paint()
-        ..color = isDark ? const Color(0xFF64748B) : const Color(0xFFCBD5E1)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
-    // Cute soft accent stripe across diaper waistband
-    canvas.drawLine(
-      Offset(cx - w * 0.12, h * 0.578),
-      Offset(cx + w * 0.12, h * 0.578),
-      Paint()
-        ..color = accent.withValues(alpha: 0.35)
-        ..strokeWidth = 3.0,
-    );
+      // Soft outer halo for clear legibility over light/dark backgrounds
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.7)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = s.color.withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawCircle(s.to, 3.0, Paint()..color = s.color);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _BabyAnatomyPainter oldDelegate) =>
-      oldDelegate.isDark != isDark || oldDelegate.accent != accent;
+  bool shouldRepaint(covariant _LeaderLinesPainter oldDelegate) => true;
 }
