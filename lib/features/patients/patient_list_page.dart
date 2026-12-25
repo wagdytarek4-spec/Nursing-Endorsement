@@ -28,7 +28,36 @@ class _PatientListPageState extends State<PatientListPage> {
   bool _compactGrid = false;
   String? _statusFilter;
   bool _alertsOnly = false;
+  String? _shiftFilter; // 'vent' | 'photo' | 'culture' | 'weight'
   _PatientSort _sort = _PatientSort.consultant;
+
+  static String _todayIsoKey() {
+    final d = DateTime.now();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  static bool _isOnVent(Patient p) {
+    final vt = p.g('vent_type').trim();
+    return vt.isNotEmpty && vt != 'Room Air';
+  }
+
+  static bool _isOnPhoto(Patient p) {
+    final pd = p.g('photo_devices').trim();
+    return pd.isNotEmpty && pd != 'Off';
+  }
+
+  static bool _hasPendingCulture(Patient p) {
+    for (final c in p.records('cultures')) {
+      final st = (c['status'] ?? '').toString().trim().toLowerCase();
+      final res = (c['result'] ?? '').toString().trim().toLowerCase();
+      if (st == 'no growth' || res.contains('no growth')) continue;
+      if (st == 'pending' || res.isEmpty || res == 'pending') return true;
+    }
+    return false;
+  }
+
+  static bool _missingTodayWeight(Patient p) =>
+      !p.hasWeightForDate(_todayIsoKey());
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
@@ -457,11 +486,23 @@ class _PatientListPageState extends State<PatientListPage> {
             .where((p) => p.isArchived == arch)
             .where((p) => _statusFilter == null || p.status == _statusFilter)
             .where((p) => !_alertsOnly || patientClinicalAlerts(p).isNotEmpty)
+            .where((p) => switch (_shiftFilter) {
+                  'vent' => _isOnVent(p),
+                  'photo' => _isOnPhoto(p),
+                  'culture' => _hasPendingCulture(p),
+                  'weight' => _missingTodayWeight(p),
+                  _ => true,
+                })
             .where((p) =>
                 '${p.g('name')} ${p.g('bed')} ${p.g('mrn')} ${p.g('consultant')} ${p.g('dx')}'
                     .toLowerCase()
                     .contains(q))
             .toList();
+
+        final onVentN = activePatients.where(_isOnVent).length;
+        final onPhotoN = activePatients.where(_isOnPhoto).length;
+        final pendingCultN = activePatients.where(_hasPendingCulture).length;
+        final missingWtN = activePatients.where(_missingTodayWeight).length;
 
         const acuityRank = {'Critical': 0, 'Watch': 1, 'Stable': 2};
         if (_sort == _PatientSort.acuity) {
@@ -999,7 +1040,9 @@ class _PatientListPageState extends State<PatientListPage> {
                     selected: _alertsOnly,
                     onTap: () => setState(() => _alertsOnly = !_alertsOnly),
                   ),
-                  if (_statusFilter != null || _alertsOnly) ...[
+                  if (_statusFilter != null ||
+                      _alertsOnly ||
+                      _shiftFilter != null) ...[
                     const SizedBox(width: 8),
                     ActionChip(
                       avatar: const Icon(Icons.clear, size: 15),
@@ -1007,9 +1050,51 @@ class _PatientListPageState extends State<PatientListPage> {
                       onPressed: () => setState(() {
                         _statusFilter = null;
                         _alertsOnly = false;
+                        _shiftFilter = null;
                       }),
                     ),
                   ],
+                ]),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  _kpiPill(
+                    label: 'On Vent',
+                    count: onVentN,
+                    color: const Color(0xFF0284C7),
+                    selected: _shiftFilter == 'vent',
+                    onTap: () => setState(() =>
+                        _shiftFilter = _shiftFilter == 'vent' ? null : 'vent'),
+                  ),
+                  const SizedBox(width: 8),
+                  _kpiPill(
+                    label: 'On Photo',
+                    count: onPhotoN,
+                    color: const Color(0xFF0D9488),
+                    selected: _shiftFilter == 'photo',
+                    onTap: () => setState(() => _shiftFilter =
+                        _shiftFilter == 'photo' ? null : 'photo'),
+                  ),
+                  const SizedBox(width: 8),
+                  _kpiPill(
+                    label: 'Pending Cultures',
+                    count: pendingCultN,
+                    color: const Color(0xFF7C3AED),
+                    selected: _shiftFilter == 'culture',
+                    onTap: () => setState(() => _shiftFilter =
+                        _shiftFilter == 'culture' ? null : 'culture'),
+                  ),
+                  const SizedBox(width: 8),
+                  _kpiPill(
+                    label: 'Missing Weight',
+                    count: missingWtN,
+                    color: const Color(0xFFEA580C),
+                    selected: _shiftFilter == 'weight',
+                    onTap: () => setState(() => _shiftFilter =
+                        _shiftFilter == 'weight' ? null : 'weight'),
+                  ),
                 ]),
               ),
             ],
@@ -1027,15 +1112,18 @@ class _PatientListPageState extends State<PatientListPage> {
               )
             else if (!patientStore.loaded)
               const Padding(
-                padding: EdgeInsets.only(top: 60),
-                child: Center(child: CircularProgressIndicator()),
+                padding: EdgeInsets.only(top: 16),
+                child: _PatientListSkeleton(),
               )
             else if (list.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 60),
                 child: Center(
                   child: Text(
-                    (_statusFilter != null || _alertsOnly || q.isNotEmpty)
+                    (_statusFilter != null ||
+                            _alertsOnly ||
+                            _shiftFilter != null ||
+                            q.isNotEmpty)
                         ? 'No cases match your current search or filter.'
                         : arch
                             ? 'No archived cases in $deptName.'
@@ -1155,9 +1243,27 @@ class _PatientCard extends StatelessWidget {
       }
     }
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: c.withValues(alpha: st == 'Critical' ? 0.16 : 0.08),
+            blurRadius: st == 'Critical' ? 12 : 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: c.withValues(alpha: st == 'Critical' ? 0.45 : 0.22),
+            width: st == 'Critical' ? 1.4 : 1.0,
+          ),
+        ),
+        child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1439,6 +1545,94 @@ class _PatientCard extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _PatientListSkeleton extends StatefulWidget {
+  const _PatientListSkeleton();
+
+  @override
+  State<_PatientListSkeleton> createState() => _PatientListSkeletonState();
+}
+
+class _PatientListSkeletonState extends State<_PatientListSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 950),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final alpha = 0.08 + (_ctrl.value * 0.1);
+        final bar = MC.accentOf(context).withValues(alpha: alpha);
+        return Column(
+          children: [
+            for (var i = 0; i < 4; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: MC.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: MC.borderOf(context)),
+                ),
+                child: Row(children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(color: bar, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 14,
+                          width: 160,
+                          decoration: BoxDecoration(
+                            color: bar,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 10,
+                          width: 220,
+                          decoration: BoxDecoration(
+                            color: bar,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 10,
+                          width: 120,
+                          decoration: BoxDecoration(
+                            color: bar,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+          ],
+        );
+      },
     );
   }
 }

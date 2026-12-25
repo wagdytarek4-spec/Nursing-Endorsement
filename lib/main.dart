@@ -7,6 +7,7 @@ import 'core/theme/medicus_theme.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/patients/patient_detail_page.dart';
 import 'features/patients/patient_list_page.dart';
+import 'features/patients/todo_board_page.dart';
 import 'firebase_options.dart';
 import 'state/app_state.dart';
 import 'state/patient_store.dart';
@@ -78,13 +79,30 @@ class _MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: appState,
+      listenable: Listenable.merge([appState, patientStore]),
       builder: (context, _) {
         final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
         final canManageUsers = appState.canManageUsers;
+        final deptId = appState.selectedDeptId;
+        final deptName = appState.selectedDeptName;
+        var pendingTodos = 0;
+        for (final p in patientStore.forDepartment(deptId)) {
+          if (!p.isArchived) {
+            pendingTodos +=
+                p.records('todos').where((t) => t['done'] != true).length;
+          }
+        }
         return MedicusShell(
           key: ValueKey(uid),
           appName: 'Nursing Endorsement',
+          todoPendingCount: pendingTodos,
+          onOpenTodoBoard: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  ToDoBoardPage(deptId: deptId, deptName: deptName),
+            ),
+          ),
           onOpenFollowUpPatient: (patientId) {
             final p = patientStore.byId(patientId);
             if (p == null) return;

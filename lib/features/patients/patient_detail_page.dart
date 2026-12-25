@@ -56,6 +56,7 @@ class PatientDetailPage extends StatefulWidget {
 class _PatientDetailPageState extends State<PatientDetailPage> {
   late int tab;
   bool _editTabsMode = false;
+  bool _headerExpanded = true;
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
 
   Patient? get _patient =>
@@ -1095,6 +1096,24 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                           ),
                         ),
                       ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: _headerExpanded
+                          ? 'Collapse patient summary'
+                          : 'Expand patient summary',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      onPressed: () =>
+                          setState(() => _headerExpanded = !_headerExpanded),
+                      icon: Icon(
+                        _headerExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: MC.accentOf(context),
+                      ),
+                    ),
                   ]),
                   const SizedBox(height: 8),
                   Text(
@@ -1106,6 +1125,14 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                       color: MC.headingOf(context),
                     ),
                   ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _headerExpanded
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                   const SizedBox(height: 10),
                   // Compact 3-column mini-boxes grid (matching screenshot #5)
                   LayoutBuilder(builder: (context, constraints) {
@@ -1180,6 +1207,10 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                       child: _miniTextBox('Consultant', p.g('consultant')),
                     ),
                   ],
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   if (clinicalFlags.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     InkWell(
@@ -1240,11 +1271,28 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
               const SizedBox(height: 12),
               _iconBar(p),
               const SizedBox(height: 12),
-              PatientTabBody(
-                patient: p,
-                tab: tab,
-                readOnly: !canEdit,
-                onOpenTab: _selectTab,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.02),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey('tab_${p.id}_$tab'),
+                  child: PatientTabBody(
+                    patient: p,
+                    tab: tab,
+                    readOnly: !canEdit,
+                    onOpenTab: _selectTab,
+                  ),
+                ),
               ),
               const SizedBox(height: 30),
             ],
