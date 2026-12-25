@@ -298,15 +298,11 @@ class MedicusShell extends StatefulWidget {
   final String appName;
   final List<NavItem> items;
   final void Function(String patientId)? onOpenFollowUpPatient;
-  final int todoPendingCount;
-  final VoidCallback? onOpenTodoBoard;
   const MedicusShell({
     super.key,
     required this.appName,
     required this.items,
     this.onOpenFollowUpPatient,
-    this.todoPendingCount = 0,
-    this.onOpenTodoBoard,
   });
 
   @override
@@ -537,51 +533,6 @@ class _MedicusShellState extends State<MedicusShell> {
                       onTap: _showOnlineUsersDialog,
                     ),
                     const SizedBox(width: 8),
-                  ],
-                ),
-          bottomNavigationBar: wide
-              ? null
-              : NavigationBar(
-                  height: 64,
-                  backgroundColor: MC.surfaceOf(context),
-                  indicatorColor: MC.softAccentOf(context),
-                  selectedIndex: safeIndex >= 1 && widget.onOpenTodoBoard != null
-                      ? safeIndex + 1
-                      : safeIndex,
-                  onDestinationSelected: (dest) {
-                    if (widget.onOpenTodoBoard != null && dest == 1) {
-                      widget.onOpenTodoBoard!.call();
-                      return;
-                    }
-                    final next = (widget.onOpenTodoBoard != null && dest > 1)
-                        ? dest - 1
-                        : dest;
-                    if (next < widget.items.length) {
-                      setState(() => i = next);
-                      appState.setCurrentPage(next == 0
-                          ? 'Patients (${appState.selectedDeptName})'
-                          : widget.items[next].label);
-                    }
-                  },
-                  destinations: [
-                    NavigationDestination(
-                      icon: Icon(widget.items[0].icon),
-                      label: widget.items[0].label,
-                    ),
-                    if (widget.onOpenTodoBoard != null)
-                      NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible: widget.todoPendingCount > 0,
-                          label: Text('${widget.todoPendingCount}'),
-                          child: const Icon(Icons.checklist_rounded),
-                        ),
-                        label: 'To Do',
-                      ),
-                    for (var idx = 1; idx < widget.items.length; idx++)
-                      NavigationDestination(
-                        icon: Icon(widget.items[idx].icon),
-                        label: widget.items[idx].label,
-                      ),
                   ],
                 ),
           body: Stack(
