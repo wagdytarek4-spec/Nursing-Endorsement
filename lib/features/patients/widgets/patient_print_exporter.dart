@@ -200,7 +200,24 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     if (abx.isNotEmpty) {
       meds.add('Antibiotics / cultures: ${esc(formatDateWithoutYear(abx))}');
     }
-    final medicationHtml = meds.join('<br>');
+    final bpItems = <String>[];
+    for (final r in baby.records('blood_products')) {
+      final type = (r['type'] ?? '').toString().trim();
+      final vol = (r['volume'] ?? '').toString().trim();
+      final date =
+          formatDateWithoutYear((r['date'] ?? '').toString(), keepTime: true);
+      final segs = <String>[
+        if (type.isNotEmpty) esc(type),
+        if (vol.isNotEmpty) '${esc(vol)} ml',
+        if (date.isNotEmpty) esc(date),
+      ];
+      if (segs.isNotEmpty) bpItems.add(segs.join(' — '));
+    }
+    final medicationHtml = [
+      if (meds.isNotEmpty) meds.join('<br>'),
+      if (bpItems.isNotEmpty)
+        '<b>Blood Products</b><br>${bpItems.join('<br>')}',
+    ].join('<hr>');
 
     // ---- 3. Connections (hide empty, strip year) ----
     final connectionParts = <String>[];
@@ -470,22 +487,6 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     }
     if (cultItems.isNotEmpty) {
       otherParts.add('<b>Cultures</b><br>${cultItems.join('<hr>')}');
-    }
-
-    final bpItems = <String>[];
-    for (final r in baby.records('blood_products')) {
-      final type = (r['type'] ?? '').toString().trim();
-      final vol = (r['volume'] ?? '').toString().trim();
-      final date = formatDateWithoutYear((r['date'] ?? '').toString(), keepTime: true);
-      final segs = <String>[
-        if (type.isNotEmpty) esc(type),
-        if (vol.isNotEmpty) '${esc(vol)} ml',
-        if (date.isNotEmpty) esc(date),
-      ];
-      if (segs.isNotEmpty) bpItems.add(segs.join(' — '));
-    }
-    if (bpItems.isNotEmpty) {
-      otherParts.add('<b>Blood Products</b><br>${bpItems.join('<hr>')}');
     }
 
     final noteParts = <String>[];
