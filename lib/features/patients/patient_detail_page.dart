@@ -1066,23 +1066,25 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                           width: w,
                           child: _miniTextBox('DOA', p.g('admission_date')),
                         ),
-                        SizedBox(
-                          width: w,
-                          child: _miniBox(
-                            'Condition',
-                            StatusChip(st, statusColor(st)),
-                          ),
-                        ),
                       ],
                     );
                   }),
-                  if (p.g('dx').trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: _miniTextBox('Diagnosis', p.g('dx')),
-                    ),
-                  ],
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _miniBox(
+                        'Condition',
+                        StatusChip(st, statusColor(st)),
+                      ),
+                      if (p.g('dx').trim().isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _miniTextBox('Diagnosis', p.g('dx')),
+                        ),
+                      ],
+                    ],
+                  ),
                   if (p.g('consultant').trim().isNotEmpty) ...[
                     const SizedBox(height: 8),
                     SizedBox(
@@ -1120,24 +1122,22 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF7B5CF0).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
+                    color: MC.softAccentOf(context),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFF7B5CF0).withValues(alpha: 0.35),
+                      color: MC.accentOf(context).withValues(alpha: 0.30),
                     ),
                   ),
                   child: Row(children: [
-                    const Icon(Icons.mark_chat_unread_outlined,
-                        size: 16, color: Color(0xFF7B5CF0)),
+                    Icon(Icons.mark_chat_unread_outlined,
+                        size: 16, color: MC.accentOf(context)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '$unreadCount unread update(s)${unreadEditors.isNotEmpty ? ' by ${unreadEditors.join(', ')}' : ''}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: MC.isDark(context)
-                              ? const Color(0xFFC4B5FD)
-                              : const Color(0xFF5B21B6),
+                          color: MC.headingOf(context),
                           fontWeight: FontWeight.w600,
                         ),
                       ),

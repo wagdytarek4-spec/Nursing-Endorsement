@@ -1871,7 +1871,7 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         decoration: BoxDecoration(
           color: pendingCount > 0
-              ? const Color(0xFF7C3AED)
+              ? MC.accentOf(context)
               : const Color(0xFF16A34A).withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(14),
         ),
@@ -1909,31 +1909,43 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                   (item['timestamp'] ?? '').toString(),
               ].join(' · ');
 
+              final accentBarColor = done
+                  ? const Color(0xFF16A34A)
+                  : isOverdue
+                      ? const Color(0xFFDC2626)
+                      : pColor;
               return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: MC.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(14),
                   clipBehavior: Clip.antiAlias,
-                  child: IntrinsicHeight(
-                    child: Row(children: [
-                      Container(
-                        width: 4,
-                        color: done
-                            ? const Color(0xFF16A34A)
-                            : isOverdue
-                                ? const Color(0xFFDC2626)
-                                : pColor,
+                  child: InkWell(
+                    onTap: widget.readOnly
+                        ? null
+                        : () => _openForm(
+                              existing: item,
+                              sortedList: items,
+                              sortedIndex: i,
+                            ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: MC.borderOf(context)),
                       ),
-                      Expanded(
-                        child: ListTile(
-                          onTap: widget.readOnly
-                              ? null
-                              : () => _openForm(
-                                    existing: item,
-                                    sortedList: items,
-                                    sortedIndex: i,
-                                  ),
-                          leading: Checkbox(
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border(
+                          left: BorderSide(color: accentBarColor, width: 4),
+                        ),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Checkbox(
                             value: done,
+                            visualDensity: VisualDensity.compact,
                             activeColor: const Color(0xFF16A34A),
                             onChanged: widget.readOnly
                                 ? null
@@ -1942,58 +1954,109 @@ class _InlineToDoSectionState extends State<InlineToDoSection> {
                                     _saveRecs(p, 'todos', items);
                                   },
                           ),
-                          title: Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                (item['task'] ?? '').toString(),
-                                style: TextStyle(
-                                  decoration: done
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  color: done ? MC.mutedOf(context) : null,
-                                  fontWeight: done
-                                      ? FontWeight.w400
-                                      : FontWeight.w600,
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        (item['task'] ?? '').toString(),
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          height: 1.3,
+                                          decoration: done
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          color: done
+                                              ? MC.mutedOf(context)
+                                              : MC.textOf(context),
+                                          fontWeight: done
+                                              ? FontWeight.w400
+                                              : FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!widget.readOnly) ...[
+                                      IconButton(
+                                        tooltip: 'Edit',
+                                        visualDensity: VisualDensity.compact,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 18),
+                                        onPressed: () => _openForm(
+                                          existing: item,
+                                          sortedList: items,
+                                          sortedIndex: i,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Delete',
+                                        visualDensity: VisualDensity.compact,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 18, color: Colors.red),
+                                        onPressed: () {
+                                          items.removeAt(i);
+                                          _saveRecs(p, 'todos', items);
+                                        },
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              ),
-                              if (!done && prio != 'Normal')
-                                StatusChip(prio, pColor),
-                              if (isOverdue)
-                                const StatusChip(
-                                  'Overdue >1h',
-                                  Color(0xFFDC2626),
-                                  icon: Icons.warning_amber_rounded,
-                                ),
-                              if (item['fromRound'] == true)
-                                const StatusChip(
-                                  'From Round',
-                                  Color(0xFF2563EB),
-                                  icon: Icons.medical_services_outlined,
-                                ),
-                            ],
-                          ),
-                          subtitle: sub.isEmpty
-                              ? null
-                              : Text(sub, style: const TextStyle(fontSize: 12)),
-                          trailing: widget.readOnly
-                              ? null
-                              : _rowActions(
-                                  onEdit: () => _openForm(
-                                    existing: item,
-                                    sortedList: items,
-                                    sortedIndex: i,
+                                if ((!done && prio != 'Normal') ||
+                                    isOverdue ||
+                                    item['fromRound'] == true) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      if (!done && prio != 'Normal')
+                                        StatusChip(prio, pColor),
+                                      if (isOverdue)
+                                        const StatusChip(
+                                          'Overdue >1h',
+                                          Color(0xFFDC2626),
+                                          icon: Icons.warning_amber_rounded,
+                                        ),
+                                      if (item['fromRound'] == true)
+                                        const StatusChip(
+                                          'From Round',
+                                          Color(0xFF2563EB),
+                                          icon: Icons.medical_services_outlined,
+                                        ),
+                                    ],
                                   ),
-                                  onDelete: () {
-                                    items.removeAt(i);
-                                    _saveRecs(p, 'todos', items);
-                                  },
-                                ),
-                        ),
+                                ],
+                                if (sub.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    sub,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.35,
+                                      color: MC.mutedOf(context),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ]),
+                    ),
                   ),
                 ),
               );
