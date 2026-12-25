@@ -36,6 +36,14 @@ bool openHtmlForPrint(
   return false;
 }
 
+/// Downloads a text/HTML file straight to the device; returns `false` on non-web.
+bool downloadTextFile({
+  required String content,
+  required String fileName,
+  String mimeType = 'text/html;charset=utf-8',
+}) =>
+    false;
+
 /// Opens an external URL (e.g. WhatsApp share link); returns `false` on non-web.
 bool openExternalUrl(String url) => false;
 

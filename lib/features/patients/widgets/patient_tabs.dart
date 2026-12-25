@@ -1273,8 +1273,20 @@ class _ExportPrintCardState extends State<_ExportPrintCard> {
                 chargeNurse: _chargeCtrl.text.trim(),
                 shift: _shift,
               ),
-              icon: const Icon(Icons.person_outline),
+              icon: const Icon(Icons.print_outlined),
               label: const Text('Print this patient'),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () => exportPatientsForPrint(
+                context,
+                patients: [p],
+                departmentId: p.deptId,
+                chargeNurse: _chargeCtrl.text.trim(),
+                shift: _shift,
+                autoPrint: false,
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Download PDF (this patient)'),
             ),
             OutlinedButton.icon(
               onPressed: () {
@@ -1292,6 +1304,41 @@ class _ExportPrintCardState extends State<_ExportPrintCard> {
               },
               icon: const Icon(Icons.groups_outlined),
               label: Text('Print all in $deptName'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                final deptActive = patientStore
+                    .forDepartment(p.deptId)
+                    .where((x) => !x.isArchived)
+                    .toList();
+                exportPatientsForPrint(
+                  context,
+                  patients: deptActive,
+                  departmentId: p.deptId,
+                  chargeNurse: _chargeCtrl.text.trim(),
+                  shift: _shift,
+                  autoPrint: false,
+                );
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: Text('Download PDF (all in $deptName)'),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                final deptActive = patientStore
+                    .forDepartment(p.deptId)
+                    .where((x) => !x.isArchived)
+                    .toList();
+                downloadEndorsementOfflineCopy(
+                  context,
+                  patients: deptActive,
+                  departmentId: p.deptId,
+                  chargeNurse: _chargeCtrl.text.trim(),
+                  shift: _shift,
+                );
+              },
+              icon: const Icon(Icons.download_outlined),
+              label: Text('Save offline copy ($deptName)'),
             ),
           ]),
         ],

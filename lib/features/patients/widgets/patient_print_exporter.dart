@@ -48,12 +48,34 @@ bool _isHbTest(String name) {
   return key == 'hb' || key == 'hgb';
 }
 
+String _safeFileSegment(String raw) => raw
+    .trim()
+    .replaceAll(RegExp(r'[^a-zA-Z0-9\u0600-\u06FF_-]+'), '_')
+    .replaceAll(RegExp(r'_+'), '_')
+    .replaceAll(RegExp(r'^_|_$'), '');
+
+String _endorsementFileBase({
+  required List<Patient> patients,
+  required String departmentName,
+}) {
+  final now = DateTime.now();
+  final datePart =
+      '${now.day.toString().padLeft(2, '0')}-${now.month.toString().padLeft(2, '0')}';
+  final dept = _safeFileSegment(departmentName);
+  if (patients.length == 1) {
+    final name = _safeFileSegment(patients.first.g('name'));
+    if (name.isNotEmpty) return '${dept}_Endorsement_${name}_$datePart';
+  }
+  return '${dept}_Endorsement_$datePart';
+}
+
 String buildEndorsementPrintHtml({
   required List<Patient> patients,
   required String departmentName,
   required bool showNicuSticker,
   String chargeNurse = '',
   String shift = '',
+  bool autoPrint = true,
 }) {
   String esc(String value) =>
       _htmlEscape(value.trim()).replaceAll('\n', '<br>');
@@ -74,9 +96,13 @@ String buildEndorsementPrintHtml({
   final shiftDisplay =
       shift.trim().isEmpty ? '______________' : _htmlEscape(shift.trim());
 
+  final docTitle = _endorsementFileBase(
+    patients: patients,
+    departmentName: departmentName,
+  );
   final out = StringBuffer('''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$deptUpper Endorsement</title><style>
+<title>$docTitle</title><style>
 @page { size: A4 landscape; margin: 7mm; }
 * { box-sizing: border-box; }
 body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 0; font-size: 8pt; }
@@ -108,7 +134,21 @@ table.labs-grid td:last-child { padding-right: 0; }
 .gas-line { margin-top: 3px; padding-top: 2px; border-top: 1px solid #D5E2E8; font-size: 7.5pt; }
 hr { border: 0; border-top: 1px solid #C7D9E1; margin: 3px 0; }
 @media screen { body { padding: 12px; background:#F5F8FA; } }
+.action-bar { position: sticky; top: 0; z-index: 99; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin: -12px -12px 12px; background: #173B5E; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,0.16); border-radius: 0 0 10px 10px; }
+.action-bar .hint { font-size: 9pt; opacity: 0.9; margin-right: auto; }
+.action-btn { appearance: none; border: 0; border-radius: 20px; padding: 7px 14px; font-size: 9pt; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn-pdf { background: #16A34A; color: #fff; }
+.btn-print { background: #fff; color: #173B5E; }
+.btn-save { background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.45); }
+.action-btn:hover { filter: brightness(1.06); }
+@media print { .no-print { display: none !important; } body { padding: 0; background: #fff; } }
 </style></head><body>
+<div class="action-bar no-print">
+  <span class="hint">Endorsement Ready · Choose <b>Save as PDF</b> inside the dialog to download PDF</span>
+  <button type="button" class="action-btn btn-pdf" onclick="saveAsPdf()">⬇ Download PDF</button>
+  <button type="button" class="action-btn btn-print" onclick="window.print()">🖨 Print</button>
+  <button type="button" class="action-btn btn-save" onclick="saveOfflineCopy()">💾 Save Offline Copy</button>
+</div>
 <div class="top-header">
 <h1>✚ $deptUpper ENDORSEMENT</h1>
 <div class="subtitle">$subtitle</div>
@@ -467,7 +507,9 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
   out.write('''</tbody></table>
 <script>
 (function(){var n=new Date();var d=document.getElementById('printDate');var t=document.getElementById('printTime');if(d){var dd=('0'+n.getDate()).slice(-2);var mm=('0'+(n.getMonth()+1)).slice(-2);d.textContent=dd+'/'+mm;}if(t)t.textContent=n.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});})();
-window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 400); });</script>
+function saveAsPdf(){window.print();}
+function saveOfflineCopy(){try{var html='<!DOCTYPE html>\\n'+document.documentElement.outerHTML;var b=new Blob([html],{type:'text/html;charset=utf-8'});var u=URL.createObjectURL(b);var a=document.createElement('a');a.href=u;a.download=(document.title||'Endorsement')+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},3000);}catch(e){window.print();}}
+${autoPrint ? "window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 400); });" : ''}</script>
 </body></html>''');
 
   return out.toString();
@@ -479,6 +521,7 @@ void exportPatientsForPrint(
   String? departmentId,
   String chargeNurse = '',
   String shift = '',
+  bool autoPrint = true,
 }) {
   if (patients.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -495,6 +538,7 @@ void exportPatientsForPrint(
     showNicuSticker: deptId == AppState.defaultDeptId,
     chargeNurse: chargeNurse,
     shift: shift,
+    autoPrint: autoPrint,
   );
 
   final opened = web_platform.openHtmlForPrint(htmlContent);
@@ -503,6 +547,48 @@ void exportPatientsForPrint(
       const SnackBar(
         content: Text(
           'Could not open print preview (allow popups in browser, or print from Web).',
+        ),
+      ),
+    );
+  }
+}
+
+void downloadEndorsementOfflineCopy(
+  BuildContext context, {
+  required List<Patient> patients,
+  String? departmentId,
+  String chargeNurse = '',
+  String shift = '',
+}) {
+  if (patients.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('No patient cases to save.')),
+    );
+    return;
+  }
+  final deptId = departmentId ?? appState.selectedDeptId;
+  final deptName = appState.departmentName(deptId);
+  final fileName =
+      '${_endorsementFileBase(patients: patients, departmentName: deptName)}.html';
+  final htmlContent = buildEndorsementPrintHtml(
+    patients: patients,
+    departmentName: deptName,
+    showNicuSticker: deptId == AppState.defaultDeptId,
+    chargeNurse: chargeNurse,
+    shift: shift,
+    autoPrint: false,
+  );
+  final ok = web_platform.downloadTextFile(
+    content: htmlContent,
+    fileName: fileName,
+  );
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Saved offline copy ($fileName) to your Downloads folder.'
+              : 'Could not download file on this platform.',
         ),
       ),
     );

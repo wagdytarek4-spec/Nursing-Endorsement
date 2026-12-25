@@ -182,6 +182,34 @@ bool openHtmlForPrint(
   }
 }
 
+bool downloadTextFile({
+  required String content,
+  required String fileName,
+  String mimeType = 'text/html;charset=utf-8',
+}) {
+  try {
+    final blob = web.Blob(
+      <JSAny>[content.toJS].toJS,
+      web.BlobPropertyBag(type: mimeType),
+    );
+    final url = web.URL.createObjectURL(blob);
+    final anchor = web.HTMLAnchorElement()
+      ..href = url
+      ..download = fileName;
+    web.document.body?.append(anchor);
+    anchor.click();
+    anchor.remove();
+    Timer(const Duration(seconds: 30), () {
+      try {
+        web.URL.revokeObjectURL(url);
+      } catch (_) {}
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 bool openExternalUrl(String url) {
   try {
     web.window.open(url, '_blank', 'noopener,noreferrer');
