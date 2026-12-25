@@ -61,6 +61,44 @@
     );
   }
 
+  function waitForActiveWorker(reg, timeoutMs) {
+    if (reg.active && reg.active.state === 'activated') {
+      return Promise.resolve(reg);
+    }
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve(reg);
+      }
+      var timer = setTimeout(finish, timeoutMs || 8000);
+      var worker = reg.installing || reg.waiting || reg.active;
+      if (!worker) {
+        clearTimeout(timer);
+        finish();
+        return;
+      }
+      worker.addEventListener('statechange', function () {
+        if (worker.state === 'activated' || worker.state === 'redundant') {
+          clearTimeout(timer);
+          finish();
+        }
+      });
+    });
+  }
+
+  function withTimeout(promise, ms, label) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) {
+        setTimeout(function () {
+          reject(new Error(label + ' timed out'));
+        }, ms);
+      }),
+    ]);
+  }
+
   window.nicuFcm = {
     isSupported: function () {
       return isSupportedEnv();
@@ -75,6 +113,8 @@
         if (!key) {
           return JSON.stringify({ error: 'missing_vapid_key' });
         }
+
+        // Request permission FIRST while the user-tap gesture is still fresh.
         var perm = Notification.permission;
         if (perm === 'default' && requestPermission) {
           perm = await Notification.requestPermission();
@@ -83,7 +123,7 @@
           return JSON.stringify({ error: 'permission_' + perm });
         }
 
-        await ensureFirebaseSdk();
+        await withTimeout(ensureFirebaseSdk(), 12000, 'Loading Firebase Push SDK');
         var supported = true;
         try {
           supported = await window.firebase.messaging.isSupported();
@@ -98,14 +138,18 @@
         var app = getOrInitApp(config);
         var messaging = window.firebase.messaging(app);
 
-        // Register dedicated push SW at isolated scope so it never conflicts with Flutter's SW.
+        // Register dedicated push SW at isolated scope and wait directly for THAT worker.
         var reg = await navigator.serviceWorker.register(SW_PATH, { scope: SW_SCOPE });
-        await navigator.serviceWorker.ready.catch(function () {});
+        await waitForActiveWorker(reg, 8000);
 
-        var token = await messaging.getToken({
-          vapidKey: key,
-          serviceWorkerRegistration: reg,
-        });
+        var token = await withTimeout(
+          messaging.getToken({
+            vapidKey: key,
+            serviceWorkerRegistration: reg,
+          }),
+          15000,
+          'Getting push token'
+        );
 
         if (!token) {
           return JSON.stringify({ error: 'empty_token' });

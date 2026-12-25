@@ -120,7 +120,7 @@ class AppState extends ChangeNotifier {
   String fcmToken = '';
   String pushStatus = 'idle'; // idle|active|needs_key|denied|unsupported|off_duty|error
   String pushError = '';
-  bool _pushSyncInFlight = false;
+  Future<bool>? _pushSyncFuture;
   bool _motivationSentThisSession = false;
   FollowUpAlert? liveBannerAlert;
   Timer? _liveBannerTimer;
@@ -508,7 +508,24 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> syncFcmToken({bool requestPermission = false}) async {
-    if (_pushSyncInFlight) return fcmToken.isNotEmpty;
+    if (_pushSyncFuture != null) {
+      final prevOk = await _pushSyncFuture!;
+      // If caller explicitly tapped "Enable on Phone" and the background run
+      // didn't obtain a token, run once more with permission prompt enabled.
+      if (prevOk || !requestPermission) return prevOk;
+    }
+    final future = _runSyncFcmToken(requestPermission: requestPermission);
+    _pushSyncFuture = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pushSyncFuture, future)) {
+        _pushSyncFuture = null;
+      }
+    }
+  }
+
+  Future<bool> _runSyncFcmToken({required bool requestPermission}) async {
     if (!onDuty || !notificationsEnabled) {
       pushStatus = 'off_duty';
       pushError = '';
@@ -517,7 +534,7 @@ class AppState extends ChangeNotifier {
     }
     if (!web_platform.isPushSupported()) {
       pushStatus = 'unsupported';
-      pushError = '';
+      pushError = 'This browser does not support Web Push notifications.';
       notifyListeners();
       return false;
     }
@@ -528,7 +545,6 @@ class AppState extends ChangeNotifier {
       return false;
     }
 
-    _pushSyncInFlight = true;
     try {
       final res = await web_platform.registerFcmWebToken(
         firebaseConfigJson: _webFirebaseConfigJson,
@@ -564,13 +580,15 @@ class AppState extends ChangeNotifier {
       final err = res.error ?? 'unknown_error';
       if (err == 'permission_denied') {
         pushStatus = 'denied';
-        pushError = 'Notification permission blocked in browser/phone settings.';
+        pushError = 'Notifications are blocked. Open browser Site Settings → Notifications → Allow.';
       } else if (err == 'permission_default') {
         pushStatus = 'idle';
-        pushError = '';
+        pushError = requestPermission
+            ? 'Please tap "Allow" on the notification popup (or allow Notifications in browser Site Settings).'
+            : '';
       } else if (err == 'unsupported') {
         pushStatus = 'unsupported';
-        pushError = '';
+        pushError = 'This browser does not support Web Push notifications.';
       } else if (err == 'missing_vapid_key') {
         pushStatus = 'needs_key';
         pushError = '';
@@ -580,8 +598,11 @@ class AppState extends ChangeNotifier {
       }
       notifyListeners();
       return false;
-    } finally {
-      _pushSyncInFlight = false;
+    } catch (e) {
+      pushStatus = 'error';
+      pushError = e.toString();
+      notifyListeners();
+      return false;
     }
   }
 

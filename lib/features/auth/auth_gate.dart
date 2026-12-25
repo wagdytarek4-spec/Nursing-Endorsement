@@ -2264,25 +2264,44 @@ class _PhonePushSettingsTileState extends State<_PhonePushSettingsTile> {
                   onPressed: _busy
                       ? null
                       : () async {
+                          // Request browser permission FIRST while user-tap gesture is active!
+                          final permFuture =
+                              appState.requestNotificationPermission();
                           setState(() => _busy = true);
+                          final perm = await permFuture;
+                          if (perm == 'denied') {
+                            if (mounted) setState(() => _busy = false);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Notifications are blocked. Open browser Site Settings → Notifications → Allow.',
+                                  ),
+                                ),
+                              );
+                            }
+                            return;
+                          }
                           if (!appState.onDuty) {
                             await appState.setOnDuty(true);
+                          }
+                          if (!appState.notificationsEnabled) {
+                            await appState.setNotificationsEnabled(true);
                           }
                           final ok = await appState.syncFcmToken(
                             requestPermission: true,
                           );
                           if (mounted) setState(() => _busy = false);
                           if (context.mounted) {
+                            final msg = ok
+                                ? 'Phone background push enabled for this device!'
+                                : appState.pushStatus == 'needs_key'
+                                    ? 'Admin needs to add the Firebase Web Push VAPID Key first.'
+                                    : appState.pushError.isNotEmpty
+                                        ? appState.pushError
+                                        : 'Please allow Notifications in browser Site Settings and try again.';
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Phone background push enabled for this device!'
-                                      : (appState.pushStatus == 'needs_key'
-                                          ? 'Admin needs to add the Firebase Web Push VAPID Key first.'
-                                          : 'Could not enable push: ${appState.pushError.isNotEmpty ? appState.pushError : appState.pushStatus}'),
-                                ),
-                              ),
+                              SnackBar(content: Text(msg)),
                             );
                           }
                         },
