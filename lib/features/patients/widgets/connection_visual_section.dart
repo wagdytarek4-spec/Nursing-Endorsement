@@ -857,26 +857,33 @@ class _ConnectionVisualSectionState extends State<ConnectionVisualSection> {
               color: MC.headingOf(context),
             ),
           ),
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _patency,
-            onChanged: (v) => setState(() => _patency = v ?? true),
-            title: const Text(
-              'Patency: Good backflow, flushes easily',
-              style: TextStyle(fontSize: 12.5),
-            ),
-          ),
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _siteClean,
-            onChanged: (v) => setState(() => _siteClean = v ?? true),
-            title: const Text(
-              'Site: Dressing clean, dry & intact (no redness)',
-              style: TextStyle(fontSize: 12.5),
+          Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _patency,
+                  onChanged: (v) => setState(() => _patency = v ?? true),
+                  title: const Text(
+                    'Patency: Good backflow, flushes easily',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _siteClean,
+                  onChanged: (v) => setState(() => _siteClean = v ?? true),
+                  title: const Text(
+                    'Site: Dressing clean, dry & intact (no redness)',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 4),

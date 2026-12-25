@@ -46,28 +46,32 @@ Widget _inlinePanel(BuildContext context, {required String title, required Widge
   return Container(
     width: double.infinity,
     margin: const EdgeInsets.only(top: 10, bottom: 10),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
+    child: Material(
       color: isDark ? const Color(0xFF162238) : const Color(0xFFF4F8FC),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(
-        color: MC.accentOf(context).withValues(alpha: 0.35),
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13.5,
-            color: MC.headingOf(context),
-          ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: MC.accentOf(context).withValues(alpha: 0.35),
         ),
-        const SizedBox(height: 10),
-        child,
-      ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+                color: MC.headingOf(context),
+              ),
+            ),
+            const SizedBox(height: 10),
+            child,
+          ],
+        ),
+      ),
     ),
   );
 }
