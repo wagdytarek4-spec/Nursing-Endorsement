@@ -59,6 +59,10 @@ class AppState extends ChangeNotifier {
   static const _kindWordsKey = 'pref_kind_words_enabled';
   static const _geminiKeyPref = 'pref_gemini_api_key';
   static const _onDutyPrefKey = 'pref_on_duty';
+  static const _savedEmailPrefKey = 'saved_login_email';
+  static const _bioEnabledPrefKey = 'biometric_enabled';
+  static const _bioCredPrefKey = 'biometric_cred_id';
+  static const _bioEmailPrefKey = 'biometric_email';
 
   static const List<String> _motivationalMessages = [
     'You are doing amazing work today. Every small check keeps a baby safer.',
@@ -107,6 +111,11 @@ class AppState extends ChangeNotifier {
   bool _motivationSentThisSession = false;
   FollowUpAlert? liveBannerAlert;
   Timer? _liveBannerTimer;
+  String savedLoginEmail = '';
+  bool biometricEnabled = false;
+  String biometricCredentialId = '';
+  String biometricEmail = '';
+  bool biometricLocked = false;
   String geminiApiKey = '';
   bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
   String _lastDayKey = '';
@@ -162,6 +171,11 @@ class AppState extends ChangeNotifier {
       kindWordsEnabled = _prefs!.getBool(_kindWordsKey) ?? true;
       onDuty = _prefs!.getBool(_onDutyPrefKey) ?? true;
       geminiApiKey = _prefs!.getString(_geminiKeyPref) ?? '';
+      savedLoginEmail = _prefs!.getString(_savedEmailPrefKey) ?? '';
+      biometricEnabled = _prefs!.getBool(_bioEnabledPrefKey) ?? false;
+      biometricCredentialId = _prefs!.getString(_bioCredPrefKey) ?? '';
+      biometricEmail = _prefs!.getString(_bioEmailPrefKey) ?? '';
+      biometricLocked = biometricEnabled && biometricCredentialId.isNotEmpty;
     } catch (_) {}
     _lastDayKey = _todayIso();
     _scheduleMidnightRefresh();
@@ -227,6 +241,78 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setBool(_kindWordsKey, enabled);
     } catch (_) {}
+  }
+
+  Future<void> saveLoginEmail(String? emailValue) async {
+    final cleaned = (emailValue ?? '').trim();
+    savedLoginEmail = cleaned;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      if (cleaned.isEmpty) {
+        await _prefs!.remove(_savedEmailPrefKey);
+      } else {
+        await _prefs!.setString(_savedEmailPrefKey, cleaned);
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> enableBiometric({
+    required String userId,
+    required String userEmail,
+  }) async {
+    final credId = await web_platform.registerBiometricCredential(
+      userId: userId,
+      userEmail: userEmail,
+    );
+    if (credId == null || credId.isEmpty) return false;
+    biometricEnabled = true;
+    biometricCredentialId = credId;
+    biometricEmail = userEmail;
+    biometricLocked = false;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_bioEnabledPrefKey, true);
+      await _prefs!.setString(_bioCredPrefKey, credId);
+      await _prefs!.setString(_bioEmailPrefKey, userEmail);
+    } catch (_) {}
+    return true;
+  }
+
+  Future<void> disableBiometric() async {
+    biometricEnabled = false;
+    biometricCredentialId = '';
+    biometricEmail = '';
+    biometricLocked = false;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setBool(_bioEnabledPrefKey, false);
+      await _prefs!.remove(_bioCredPrefKey);
+      await _prefs!.remove(_bioEmailPrefKey);
+    } catch (_) {}
+  }
+
+  Future<bool> unlockWithBiometric() async {
+    if (!biometricEnabled || biometricCredentialId.isEmpty) {
+      biometricLocked = false;
+      notifyListeners();
+      return true;
+    }
+    final ok = await web_platform.verifyBiometricCredential(
+      biometricCredentialId,
+    );
+    if (ok) {
+      biometricLocked = false;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  void unlockBypassForSignOut() {
+    biometricLocked = false;
+    notifyListeners();
   }
 
   Future<void> setOnDuty(bool value) async {

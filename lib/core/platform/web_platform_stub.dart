@@ -58,3 +58,13 @@ Future<({int status, String body})> postJson(
   String jsonBody,
 ) async =>
     (status: 0, body: 'Not supported on this platform');
+
+Future<bool> isBiometricAvailable() async => false;
+
+Future<String?> registerBiometricCredential({
+  required String userId,
+  required String userEmail,
+}) async =>
+    null;
+
+Future<bool> verifyBiometricCredential(String credentialId) async => false;

@@ -294,3 +294,100 @@ Future<({int status, String body})> postJson(
   final text = (await response.text().toDart).toDart;
   return (status: response.status, body: text);
 }
+
+Future<bool> isBiometricAvailable() async {
+  try {
+    if (!globalContext.has('PublicKeyCredential')) return false;
+    final res = await globalContext
+        .callMethod<JSPromise<JSAny?>>(
+          'eval'.toJS,
+          'PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()'
+              .toJS,
+        )
+        .toDart;
+    return (res as JSBoolean?)?.toDart ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<String?> registerBiometricCredential({
+  required String userId,
+  required String userEmail,
+}) async {
+  try {
+    if (!await isBiometricAvailable()) return null;
+    final safeEmail = userEmail.replaceAll("'", '');
+    final safeUid = userId.replaceAll("'", '');
+    final script = '''
+      (async function() {
+        var challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        var userBytes = new TextEncoder().encode('$safeUid');
+        var cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: challenge,
+            rp: { name: 'Nursing Endorsement', id: location.hostname },
+            user: {
+              id: userBytes,
+              name: '$safeEmail',
+              displayName: '$safeEmail'
+            },
+            pubKeyCredParams: [
+              { type: 'public-key', alg: -7 },
+              { type: 'public-key', alg: -257 }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required'
+            },
+            timeout: 60000
+          }
+        });
+        if (!cred) return null;
+        var bytes = new Uint8Array(cred.rawId);
+        var bin = '';
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      })()
+    ''';
+    final res = await globalContext
+        .callMethod<JSPromise<JSAny?>>('eval'.toJS, script.toJS)
+        .toDart;
+    return (res as JSString?)?.toDart;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> verifyBiometricCredential(String credentialId) async {
+  try {
+    if (credentialId.isEmpty || !await isBiometricAvailable()) return false;
+    final safeId = credentialId.replaceAll("'", '');
+    final script = '''
+      (async function() {
+        var challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        var bin = atob('$safeId');
+        var rawId = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) rawId[i] = bin.charCodeAt(i);
+        var assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge: challenge,
+            rpId: location.hostname,
+            allowCredentials: [{ type: 'public-key', id: rawId }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        return !!assertion;
+      })()
+    ''';
+    final res = await globalContext
+        .callMethod<JSPromise<JSAny?>>('eval'.toJS, script.toJS)
+        .toDart;
+    return (res as JSBoolean?)?.toDart ?? false;
+  } catch (_) {
+    return false;
+  }
+}

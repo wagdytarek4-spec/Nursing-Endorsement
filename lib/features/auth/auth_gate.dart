@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/auth_helpers.dart';
+import '../../core/platform/web_platform.dart' as web_platform;
 import '../../core/theme/medicus_theme.dart';
 import '../../models/user_role.dart';
 import '../../state/app_state.dart';
@@ -90,15 +91,23 @@ class _AuthGateState extends State<AuthGate> {
           return const LoginPage();
         }
         _stoppedForSignedOut = false;
-        if (isBootstrapAdmin(user)) return widget.child;
-        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          stream: _streamForUid(user.uid),
-          builder: (context, s) {
-            if (s.hasError) return const PendingPage();
-            if (!s.hasData) return _loading();
-            final d = s.data!.data();
-            if (d != null && d['approved'] == true) return widget.child;
-            return const PendingPage();
+        return ListenableBuilder(
+          listenable: appState,
+          builder: (context, _) {
+            if (appState.biometricEnabled && appState.biometricLocked) {
+              return BiometricLockPage(user: user);
+            }
+            if (isBootstrapAdmin(user)) return widget.child;
+            return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: _streamForUid(user.uid),
+              builder: (context, s) {
+                if (s.hasError) return const PendingPage();
+                if (!s.hasData) return _loading();
+                final d = s.data!.data();
+                if (d != null && d['approved'] == true) return widget.child;
+                return const PendingPage();
+              },
+            );
           },
         );
       },
@@ -118,7 +127,18 @@ class _LoginPageState extends State<LoginPage> {
   final pass = TextEditingController();
   bool signup = false;
   bool busy = false;
+  bool rememberEmail = true;
+  bool obscurePass = true;
   String? err;
+  String? info;
+
+  @override
+  void initState() {
+    super.initState();
+    if (appState.savedLoginEmail.isNotEmpty) {
+      email.text = appState.savedLoginEmail;
+    }
+  }
 
   @override
   void dispose() {
@@ -126,6 +146,90 @@ class _LoginPageState extends State<LoginPage> {
     email.dispose();
     pass.dispose();
     super.dispose();
+  }
+
+  Future<void> _forgotPassword() async {
+    final resetCtrl = TextEditingController(text: email.text.trim());
+    String? dialogErr;
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialogState) => AlertDialog(
+          title: const Row(children: [
+            Icon(Icons.lock_reset_rounded, size: 22),
+            SizedBox(width: 8),
+            Text('Reset password'),
+          ]),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your email address and we will send a password reset link to your Gmail.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: resetCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'name@gmail.com',
+                  prefixIcon: Icon(Icons.email_outlined, size: 18),
+                ),
+              ),
+              if (dialogErr != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  dialogErr!,
+                  style: const TextStyle(color: Colors.red, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final target = resetCtrl.text.trim();
+                if (target.isEmpty || !target.contains('@')) {
+                  setDialogState(
+                    () => dialogErr = 'Please enter a valid email address.',
+                  );
+                  return;
+                }
+                try {
+                  await FirebaseAuth.instance
+                      .sendPasswordResetEmail(email: target);
+                  if (d.mounted) Navigator.pop(d, target);
+                } on FirebaseAuthException catch (x) {
+                  setDialogState(
+                    () => dialogErr = x.message ?? 'Could not send reset email.',
+                  );
+                } catch (x) {
+                  setDialogState(() => dialogErr = '$x');
+                }
+              },
+              child: const Text('Send link'),
+            ),
+          ],
+        ),
+      ),
+    );
+    resetCtrl.dispose();
+    if (sentEmail != null && mounted) {
+      await appState.saveLoginEmail(sentEmail);
+      setState(() {
+        email.text = sentEmail;
+        err = null;
+        info =
+            'Password reset link sent to $sentEmail. Check your Inbox or Spam folder.';
+      });
+    }
   }
 
   Future<void> submit() async {
@@ -143,6 +247,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       busy = true;
       err = null;
+      info = null;
     });
     try {
       if (signup) {
@@ -166,6 +271,7 @@ class _LoginPageState extends State<LoginPage> {
         await FirebaseAuth.instance
             .signInWithEmailAndPassword(email: e, password: p);
       }
+      await appState.saveLoginEmail(rememberEmail ? e : '');
     } on FirebaseAuthException catch (x) {
       if (mounted) setState(() => err = x.message);
     } catch (x) {
@@ -176,60 +282,285 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = MC.accentOf(context);
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.child_care, size: 56),
-              const SizedBox(height: 8),
-              const Text(
-                'Nursing Endorsement',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: MC.softAccentOf(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.child_care, size: 36, color: accent),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Nursing Endorsement',
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: MC.headingOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (signup) ...[
+                    TextField(
+                      controller: fullName,
+                      decoration: const InputDecoration(
+                        labelText: 'Full name',
+                        prefixIcon: Icon(Icons.person_outline, size: 19),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: Icon(Icons.email_outlined, size: 19),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pass,
+                    obscureText: obscurePass,
+                    onSubmitted: (_) => submit(),
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline, size: 19),
+                      suffixIcon: IconButton(
+                        tooltip:
+                            obscurePass ? 'Show password' : 'Hide password',
+                        icon: Icon(
+                          obscurePass
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 19,
+                        ),
+                        onPressed: () =>
+                            setState(() => obscurePass = !obscurePass),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    Checkbox(
+                      value: rememberEmail,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (v) =>
+                          setState(() => rememberEmail = v ?? true),
+                    ),
+                    GestureDetector(
+                      onTap: () =>
+                          setState(() => rememberEmail = !rememberEmail),
+                      child: const Text(
+                        'Remember my email',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    const Spacer(),
+                    if (!signup)
+                      TextButton(
+                        onPressed: busy ? null : _forgotPassword,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                  ]),
+                  if (err != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDC2626).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        err!,
+                        style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (info != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF16A34A).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        info!,
+                        style: const TextStyle(
+                          color: Color(0xFF16A34A),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: busy ? null : submit,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(signup ? 'Create account' : 'Sign in'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => setState(() {
+                              signup = !signup;
+                              err = null;
+                              info = null;
+                            }),
+                    child: Text(
+                      signup
+                          ? 'I already have an account'
+                          : 'New here? Create account',
+                    ),
+                  ),
+                ]),
               ),
-              const SizedBox(height: 24),
-              if (signup) ...[
-                TextField(
-                  controller: fullName,
-                  decoration: const InputDecoration(labelText: 'Full name'),
-                ),
-                const SizedBox(height: 12),
-              ],
-              TextField(
-                controller: email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class BiometricLockPage extends StatefulWidget {
+  final User user;
+  const BiometricLockPage({super.key, required this.user});
+
+  @override
+  State<BiometricLockPage> createState() => _BiometricLockPageState();
+}
+
+class _BiometricLockPageState extends State<BiometricLockPage> {
+  bool _busy = false;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _verify());
+  }
+
+  Future<void> _verify() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final ok = await appState.unlockWithBiometric();
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        if (!ok) {
+          _err = 'Fingerprint check cancelled or failed. Try again.';
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = MC.accentOf(context);
+    final emailLabel = widget.user.email ?? appState.biometricEmail;
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      color: MC.softAccentOf(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.fingerprint_rounded,
+                        size: 46, color: accent),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Nursing Endorsement',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: MC.headingOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    emailLabel,
+                    style: TextStyle(fontSize: 12.5, color: MC.mutedOf(context)),
+                  ),
+                  const SizedBox(height: 18),
+                  if (_err != null) ...[
+                    Text(
+                      _err!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy ? null : _verify,
+                      icon: const Icon(Icons.fingerprint_rounded),
+                      label: Text(
+                        _busy ? 'Verifying...' : 'Unlock with Fingerprint',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            appState.unlockBypassForSignOut();
+                            await patientStore.stop();
+                            await appState.stop();
+                            await FirebaseAuth.instance.signOut();
+                          },
+                    child: const Text('Use password / Switch account'),
+                  ),
+                ]),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pass,
-                obscureText: true,
-                onSubmitted: (_) => submit(),
-                decoration: const InputDecoration(labelText: 'Password'),
-              ),
-              if (err != null) ...[
-                const SizedBox(height: 12),
-                Text(err!, style: const TextStyle(color: Colors.red)),
-              ],
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: busy ? null : submit,
-                  child: Text(signup ? 'Create account' : 'Sign in'),
-                ),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => setState(() => signup = !signup),
-                child: Text(
-                  signup
-                      ? 'I already have an account'
-                      : 'New here? Create account',
-                ),
-              ),
-            ]),
+            ),
           ),
         ),
       ),
@@ -842,7 +1173,11 @@ class AccountPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // 4. AI Photo Scanning (Gemini Vision) card
+            // 4. Security (Fingerprint / Biometric Unlock) card
+            const _BiometricSecurityCard(),
+            const SizedBox(height: 12),
+
+            // 5. AI Photo Scanning (Gemini Vision) card
             _GeminiApiKeyCard(),
             const SizedBox(height: 12),
 
@@ -875,6 +1210,118 @@ class AccountPage extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BiometricSecurityCard extends StatefulWidget {
+  const _BiometricSecurityCard();
+
+  @override
+  State<_BiometricSecurityCard> createState() => _BiometricSecurityCardState();
+}
+
+class _BiometricSecurityCardState extends State<_BiometricSecurityCard> {
+  bool? _supported;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final ok = await web_platform.isBiometricAvailable();
+    if (mounted) setState(() => _supported = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = MC.accentOf(context);
+    final muted = MC.mutedOf(context);
+    final enabled = appState.biometricEnabled;
+    final supported = _supported ?? false;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'SECURITY',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Icon(Icons.fingerprint_rounded, size: 22, color: accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Fingerprint / Biometric unlock',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      _supported == null
+                          ? 'Checking device support...'
+                          : supported
+                              ? 'Unlock quickly with your phone fingerprint or Face ID'
+                              : 'Requires a supported phone browser over HTTPS',
+                      style: TextStyle(fontSize: 11.5, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: enabled,
+                onChanged: _busy
+                    ? null
+                    : (v) async {
+                        if (!v) {
+                          await appState.disableBiometric();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Fingerprint unlock turned off.'),
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                        final u = FirebaseAuth.instance.currentUser;
+                        if (u == null) return;
+                        setState(() => _busy = true);
+                        final ok = await appState.enableBiometric(
+                          userId: u.uid,
+                          userEmail: u.email ?? appState.currentUserName,
+                        );
+                        if (mounted) setState(() => _busy = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? 'Fingerprint unlock enabled on this device!'
+                                    : 'Could not register fingerprint on this browser/device.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+              ),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 }
