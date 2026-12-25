@@ -350,3 +350,55 @@ Return STRICT JSON only with these exact 5 string keys (use concise bullet lines
   }
   return parseCaseExplanationJson(text);
 }
+
+Future<String> askNicuAssistant({
+  required String apiKey,
+  required String question,
+  String contextSummary = '',
+  bool arabic = true,
+}) async {
+  final key = apiKey.trim();
+  if (key.isEmpty) {
+    throw StateError(
+      'Add your Gemini API key in Account → AI Photo Scanning (Gemini) to use the AI Assistant.',
+    );
+  }
+  final lang = arabic
+      ? 'Arabic (clear, supportive clinical Egyptian/MSA style, keeping English medical terms like CPAP, ABG, sepsis, PRBCs, SpO2 where natural)'
+      : 'clear, concise clinical English';
+
+  final prompt = '''
+You are a helpful, calm NICU/ICU clinical nursing assistant inside the "Nursing Endorsement" app.
+Answer the staff member's question concisely and practically in $lang.
+Use short bullet points so busy nurses can scan quickly during a shift.
+Never invent lab values or orders. Remind them briefly to confirm clinical decisions with the consultant/unit protocol when relevant.
+
+${contextSummary.trim().isNotEmpty ? 'CURRENT APP CONTEXT:\n$contextSummary\n' : ''}
+QUESTION:
+${question.trim()}''';
+
+  final url =
+      'https://generativelanguage.googleapis.com/v1beta/models/$kGeminiModel:generateContent?key=${Uri.encodeQueryComponent(key)}';
+  final payload = jsonEncode({
+    'contents': [
+      {
+        'parts': [
+          {'text': prompt},
+        ],
+      },
+    ],
+    'generationConfig': {
+      'temperature': 0.3,
+    },
+  });
+
+  final res = await web_platform.postJson(url, payload);
+  if (res.status < 200 || res.status >= 300) {
+    throw StateError(_extractApiError(res.body, res.status));
+  }
+  final text = _extractCandidateText(res.body);
+  if (text.isEmpty) {
+    throw StateError('Empty response from Gemini. Please try again.');
+  }
+  return text.trim();
+}

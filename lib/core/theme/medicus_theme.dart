@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app_env.dart';
+import '../../features/ai/ai_assistant_sheet.dart';
 import '../../models/department.dart';
 import '../../state/app_state.dart';
 
@@ -535,6 +536,7 @@ class _MedicusShellState extends State<MedicusShell> {
                     const SizedBox(width: 8),
                   ],
                 ),
+          floatingActionButton: const AiAssistantFab(),
           body: Stack(
             children: [
               Column(

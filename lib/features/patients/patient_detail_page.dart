@@ -8,6 +8,7 @@ import '../../../models/patient.dart';
 import '../../../models/shift_handover.dart';
 import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
+import '../ai/ai_assistant_sheet.dart';
 import 'patient_audit_log_page.dart';
 import 'widgets/patient_common.dart';
 import 'widgets/patient_share.dart';
@@ -858,6 +859,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
         final clinicalFlags = patientClinicalAlerts(p);
 
         return Scaffold(
+          floatingActionButton: AiAssistantFab(focusPatient: p),
           appBar: AppBar(
             titleSpacing: 0,
             title: Text(
