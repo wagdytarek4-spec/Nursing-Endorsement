@@ -6,6 +6,7 @@ import '../../../models/shift_handover.dart';
 import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
+import 'bilirubin_chart_card.dart';
 import 'clinical_calculators_tab.dart';
 import 'connection_visual_section.dart';
 import 'feeding_module.dart';
@@ -574,6 +575,8 @@ class PatientTabBody extends StatelessWidget {
           hint: 'e.g. Start 12/12 08:00, photo line = 12, exchange = 18',
           lines: 2,
         ),
+        const SizedBox(height: 12),
+        BilirubinChartCard(patient: p),
       ]),
     );
   }

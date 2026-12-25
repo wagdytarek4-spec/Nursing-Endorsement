@@ -512,7 +512,10 @@ class _MedicusShellState extends State<MedicusShell> {
               appState.canManageDepartments ? _confirmDeleteDepartment : null,
         );
 
-        return Scaffold(
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => appState.recordUserActivity(),
+          child: Scaffold(
           drawer: wide ? null : Drawer(child: side),
           appBar: wide
               ? null
@@ -621,6 +624,7 @@ class _MedicusShellState extends State<MedicusShell> {
                 ),
             ],
           ),
+        ),
         );
       },
     );

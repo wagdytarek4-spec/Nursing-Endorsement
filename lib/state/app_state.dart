@@ -63,6 +63,9 @@ class AppState extends ChangeNotifier {
   static const _bioEnabledPrefKey = 'biometric_enabled';
   static const _bioCredPrefKey = 'biometric_cred_id';
   static const _bioEmailPrefKey = 'biometric_email';
+  static const _appPinHashPrefKey = 'app_pin_hash';
+  static const _appPinSaltPrefKey = 'app_pin_salt';
+  static const _autoLockMinPrefKey = 'app_auto_lock_minutes';
 
   static const List<String> _motivationalMessages = [
     'You are doing amazing work today. Every small check keeps a baby safer.',
@@ -116,6 +119,12 @@ class AppState extends ChangeNotifier {
   String biometricCredentialId = '';
   String biometricEmail = '';
   bool biometricLocked = false;
+  String _appPinHash = '';
+  String _appPinSalt = '';
+  int autoLockMinutes = 5;
+  bool appLocked = false;
+  Timer? _idleLockTimer;
+  bool get appPinEnabled => _appPinHash.isNotEmpty;
   String geminiApiKey = '';
   bool get hasGeminiApiKey => geminiApiKey.trim().isNotEmpty;
   String _lastDayKey = '';
@@ -176,6 +185,10 @@ class AppState extends ChangeNotifier {
       biometricCredentialId = _prefs!.getString(_bioCredPrefKey) ?? '';
       biometricEmail = _prefs!.getString(_bioEmailPrefKey) ?? '';
       biometricLocked = biometricEnabled && biometricCredentialId.isNotEmpty;
+      _appPinHash = _prefs!.getString(_appPinHashPrefKey) ?? '';
+      _appPinSalt = _prefs!.getString(_appPinSaltPrefKey) ?? '';
+      autoLockMinutes = _prefs!.getInt(_autoLockMinPrefKey) ?? 5;
+      if (_appPinHash.isNotEmpty) appLocked = true;
     } catch (_) {}
     _lastDayKey = _todayIso();
     _scheduleMidnightRefresh();
@@ -310,8 +323,97 @@ class AppState extends ChangeNotifier {
     return ok;
   }
 
+  /// Salted pure-Dart FNV/mixing hash so app PIN is never stored in plaintext.
+  static String hashPin(String pin, String salt) {
+    final input = '$salt::$pin::nicu_endorse_v1'.codeUnits;
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
+    for (var round = 0; round < 64; round++) {
+      for (final c in input) {
+        h1 ^= (c + round);
+        h1 = (h1 * 0x01000193) & 0xffffffff;
+        h2 ^= (h1 ^ (c * 31 + round));
+        h2 = ((h2 << 7) | (h2 >> 25)) & 0xffffffff;
+        h2 = (h2 * 0x85ebca6b) & 0xffffffff;
+      }
+    }
+    return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  Future<void> setAppPin(String pin) async {
+    final cleaned = pin.trim();
+    if (cleaned.length < 4) return;
+    final salt = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final hash = hashPin(cleaned, salt);
+    _appPinSalt = salt;
+    _appPinHash = hash;
+    appLocked = false;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setString(_appPinSaltPrefKey, salt);
+      await _prefs!.setString(_appPinHashPrefKey, hash);
+    } catch (_) {}
+    recordUserActivity();
+  }
+
+  Future<void> removeAppPin() async {
+    _appPinSalt = '';
+    _appPinHash = '';
+    appLocked = false;
+    _idleLockTimer?.cancel();
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.remove(_appPinSaltPrefKey);
+      await _prefs!.remove(_appPinHashPrefKey);
+    } catch (_) {}
+  }
+
+  bool verifyAppPin(String pin) {
+    if (!appPinEnabled) return true;
+    final ok = hashPin(pin.trim(), _appPinSalt) == _appPinHash;
+    if (ok) {
+      appLocked = false;
+      biometricLocked = false;
+      notifyListeners();
+      recordUserActivity();
+    }
+    return ok;
+  }
+
+  Future<void> setAutoLockMinutes(int minutes) async {
+    autoLockMinutes = minutes;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.setInt(_autoLockMinPrefKey, minutes);
+    } catch (_) {}
+    recordUserActivity();
+  }
+
+  void lockAppNow() {
+    if (!appPinEnabled && !biometricEnabled) return;
+    _idleLockTimer?.cancel();
+    if (appPinEnabled) appLocked = true;
+    if (biometricEnabled) biometricLocked = true;
+    notifyListeners();
+  }
+
+  void recordUserActivity() {
+    _idleLockTimer?.cancel();
+    if (autoLockMinutes <= 0) return;
+    if (!appPinEnabled && !biometricEnabled) return;
+    if (appLocked || biometricLocked) return;
+    _idleLockTimer = Timer(Duration(minutes: autoLockMinutes), () {
+      lockAppNow();
+    });
+  }
+
   void unlockBypassForSignOut() {
+    _idleLockTimer?.cancel();
     biometricLocked = false;
+    appLocked = false;
     notifyListeners();
   }
 
@@ -322,6 +424,15 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setBool(_onDutyPrefKey, value);
     } catch (_) {}
+    // Sync onDuty flag to Firestore so FCM Cloud Function targets only On Duty staff.
+    if (_uid != null && _uid!.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(_uid)
+            .set({'onDuty': value}, SetOptions(merge: true));
+      } catch (_) {}
+    }
     if (value && notificationsEnabled && kindWordsEnabled) {
       unawaited(sendMotivationalNotification(force: true));
     }
@@ -895,6 +1006,7 @@ class AppState extends ChangeNotifier {
     _reminderTimer?.cancel();
     _midnightTimer?.cancel();
     _liveBannerTimer?.cancel();
+    _idleLockTimer?.cancel();
     liveBannerAlert = null;
     _unloadDisposer?.call();
     _unloadDisposer = null;

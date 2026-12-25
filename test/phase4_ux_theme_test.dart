@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nicu_endorse/core/theme/medicus_theme.dart';
+import 'package:nicu_endorse/features/patients/widgets/bilirubin_chart_card.dart';
+import 'package:nicu_endorse/features/patients/widgets/nicu_drug_calculator_card.dart';
 import 'package:nicu_endorse/features/patients/widgets/patient_common.dart';
 import 'package:nicu_endorse/models/patient.dart';
 import 'package:nicu_endorse/state/app_state.dart';
@@ -122,6 +124,40 @@ void main() {
       expect(p.weightDiffFromBirth, 130);
       expect(p.hasWeightForDate('2026-12-22'), isTrue);
       expect(p.hasWeightForDate('2026-12-23'), isFalse);
+    });
+
+    test('computes NICE CG98 bilirubin thresholds and classifications', () {
+      final preterm = niceCg98Thresholds(gaWeeks: 30, ageHours: 72);
+      expect(preterm.photoUmol, closeTo(200, 0.1));
+      expect(preterm.exchangeUmol, closeTo(300, 0.1));
+      expect(preterm.classifyMgDl(8.0), 'Below Phototherapy Line');
+      expect(preterm.classifyMgDl(13.0), 'Above Phototherapy Threshold');
+      expect(preterm.classifyMgDl(18.5), 'ABOVE EXCHANGE THRESHOLD');
+
+      final term = niceCg98Thresholds(gaWeeks: 40, ageHours: 48);
+      expect(term.photoUmol, closeTo(250, 0.1));
+      expect(term.exchangeUmol, closeTo(350, 0.1));
+    });
+
+    test('computes NICU drug doses and volume to draw accurately', () {
+      final res = computeNicuDrugDose(
+        weightKg: 1.5,
+        dosePerKg: 50,
+        concentrationPerMl: 100,
+      );
+      expect(res.dose, closeTo(75.0, 0.001));
+      expect(res.volumeMl, closeTo(0.75, 0.001));
+    });
+
+    test('hashes app PIN deterministically with salt', () {
+      final h1 = AppState.hashPin('2468', 'saltA');
+      final h2 = AppState.hashPin('2468', 'saltA');
+      final h3 = AppState.hashPin('2468', 'saltB');
+      final h4 = AppState.hashPin('1234', 'saltA');
+      expect(h1, h2);
+      expect(h1, isNot(h3));
+      expect(h1, isNot(h4));
+      expect(h1, isNot(contains('2468')));
     });
   });
 }

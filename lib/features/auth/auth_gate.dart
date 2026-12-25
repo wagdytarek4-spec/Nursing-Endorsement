@@ -94,6 +94,9 @@ class _AuthGateState extends State<AuthGate> {
         return ListenableBuilder(
           listenable: appState,
           builder: (context, _) {
+            if (appState.appPinEnabled && appState.appLocked) {
+              return PinLockPage(user: user);
+            }
             if (appState.biometricEnabled && appState.biometricLocked) {
               return BiometricLockPage(user: user);
             }
@@ -1236,11 +1239,88 @@ class _BiometricSecurityCardState extends State<_BiometricSecurityCard> {
     if (mounted) setState(() => _supported = ok);
   }
 
+  Future<void> _setupPinDialog() async {
+    final p1 = TextEditingController();
+    final p2 = TextEditingController();
+    String? err;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialogState) => AlertDialog(
+          title: Text(appState.appPinEnabled ? 'Change App PIN' : 'Set App PIN'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Choose a 4 to 6 digit PIN to lock Nursing Endorsement automatically when idle.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: p1,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)'),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: p2,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Confirm PIN'),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 6),
+                Text(err!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v1 = p1.text.trim();
+                final v2 = p2.text.trim();
+                if (!RegExp(r'^\d{4,6}$').hasMatch(v1)) {
+                  setDialogState(() => err = 'Enter 4 to 6 digits only.');
+                  return;
+                }
+                if (v1 != v2) {
+                  setDialogState(() => err = 'PINs do not match.');
+                  return;
+                }
+                Navigator.pop(d, true);
+              },
+              child: const Text('Save PIN'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final pinVal = p1.text.trim();
+    p1.dispose();
+    p2.dispose();
+    if (ok == true) {
+      await appState.setAppPin(pinVal);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('App PIN saved securely on this device.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = MC.accentOf(context);
     final muted = MC.mutedOf(context);
     final enabled = appState.biometricEnabled;
+    final pinOn = appState.appPinEnabled;
     final supported = _supported ?? false;
 
     return Card(
@@ -1259,6 +1339,88 @@ class _BiometricSecurityCardState extends State<_BiometricSecurityCard> {
               ),
             ),
             const SizedBox(height: 10),
+            // App PIN Lock
+            Row(children: [
+              Icon(Icons.lock_outline_rounded, size: 21, color: accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'App PIN Lock',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      pinOn
+                          ? 'Protected by PIN on this device'
+                          : 'Add a 4–6 digit PIN for shared hospital phones',
+                      style: TextStyle(fontSize: 11.5, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _setupPinDialog,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  minimumSize: Size.zero,
+                ),
+                child: Text(pinOn ? 'Change' : 'Set up PIN'),
+              ),
+              if (pinOn) ...[
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: 'Remove PIN',
+                  icon: const Icon(Icons.delete_outline,
+                      size: 18, color: Colors.red),
+                  onPressed: () async {
+                    await appState.removeAppPin();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('App PIN removed.')),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ]),
+            if (pinOn || enabled) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Auto-lock:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                  for (final m in const [0, 2, 5, 15, 30])
+                    ChoiceChip(
+                      label: Text(
+                        m == 0 ? 'Off' : '${m}m',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      selected: appState.autoLockMinutes == m,
+                      onSelected: (_) => appState.setAutoLockMinutes(m),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.lock_rounded, size: 14),
+                    label: const Text('Lock now', style: TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => appState.lockAppNow(),
+                  ),
+                ],
+              ),
+            ],
+            const Divider(height: 22),
+            // Fingerprint / Biometric unlock
             Row(children: [
               Icon(Icons.fingerprint_rounded, size: 22, color: accent),
               const SizedBox(width: 10),
@@ -1320,6 +1482,220 @@ class _BiometricSecurityCardState extends State<_BiometricSecurityCard> {
               ),
             ]),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class PinLockPage extends StatefulWidget {
+  final User user;
+  const PinLockPage({super.key, required this.user});
+
+  @override
+  State<PinLockPage> createState() => _PinLockPageState();
+}
+
+class _PinLockPageState extends State<PinLockPage> {
+  String _entered = '';
+  String? _err;
+
+  void _tapDigit(String d) {
+    if (_entered.length >= 6) return;
+    setState(() {
+      _entered += d;
+      _err = null;
+    });
+    if (_entered.length >= 4 && appState.verifyAppPin(_entered)) {
+      return;
+    }
+    if (_entered.length == 6) {
+      setState(() {
+        _err = 'Incorrect PIN. Please try again.';
+        _entered = '';
+      });
+    }
+  }
+
+  void _submit() {
+    if (!appState.verifyAppPin(_entered)) {
+      setState(() {
+        _err = 'Incorrect PIN. Please try again.';
+        _entered = '';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = MC.accentOf(context);
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: MC.softAccentOf(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.lock_rounded, size: 32, color: accent),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'App Locked',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: MC.headingOf(context),
+                    ),
+                  ),
+                  Text(
+                    widget.user.email ?? appState.currentUserName,
+                    style: TextStyle(fontSize: 12, color: MC.mutedOf(context)),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < 6; i++)
+                        Container(
+                          width: 14,
+                          height: 14,
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: i < _entered.length
+                                ? accent
+                                : Colors.transparent,
+                            border: Border.all(color: accent, width: 1.5),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_err != null) ...[
+                    const SizedBox(height: 10),
+                    Text(_err!,
+                        style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  ],
+                  const SizedBox(height: 18),
+                  for (final row in const [
+                    ['1', '2', '3'],
+                    ['4', '5', '6'],
+                    ['7', '8', '9'],
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          for (final d in row)
+                            SizedBox(
+                              width: 64,
+                              height: 52,
+                              child: OutlinedButton(
+                                onPressed: () => _tapDigit(d),
+                                style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(
+                                  d,
+                                  style: const TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      SizedBox(
+                        width: 64,
+                        height: 52,
+                        child: appState.biometricEnabled
+                            ? IconButton(
+                                tooltip: 'Unlock with Fingerprint',
+                                onPressed: () async {
+                                  final ok =
+                                      await appState.unlockWithBiometric();
+                                  if (ok) {
+                                    appState.unlockBypassForSignOut();
+                                  }
+                                },
+                                icon: Icon(Icons.fingerprint_rounded,
+                                    size: 28, color: accent),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      SizedBox(
+                        width: 64,
+                        height: 52,
+                        child: OutlinedButton(
+                          onPressed: () => _tapDigit('0'),
+                          style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            '0',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 64,
+                        height: 52,
+                        child: IconButton(
+                          tooltip: 'Backspace',
+                          onPressed: _entered.isEmpty
+                              ? null
+                              : () => setState(() {
+                                    _entered = _entered.substring(
+                                        0, _entered.length - 1);
+                                  }),
+                          icon: const Icon(Icons.backspace_outlined),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _entered.length >= 4 ? _submit : null,
+                      child: const Text('Unlock'),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      appState.unlockBypassForSignOut();
+                      await patientStore.stop();
+                      await appState.stop();
+                      await FirebaseAuth.instance.signOut();
+                    },
+                    child: const Text('Sign out / Switch account'),
+                  ),
+                ]),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -5,6 +5,8 @@ import '../../../core/theme/medicus_theme.dart';
 import '../../../models/patient.dart';
 import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
+import 'bilirubin_chart_card.dart';
+import 'nicu_drug_calculator_card.dart';
 import 'patient_common.dart';
 
 class ClinicalCalculatorsTab extends StatefulWidget {
@@ -410,6 +412,17 @@ class _ClinicalCalculatorsTabState extends State<ClinicalCalculatorsTab> {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 12),
+
+        // 4. Quick NICU Drug Dose Calculator (weight-based)
+        NicuDrugDoseCalculatorCard(patient: widget.patient),
+        const SizedBox(height: 12),
+
+        // 5. NICE CG98 Bilirubin / Phototherapy Chart
+        SectionCard(
+          title: 'Jaundice / Phototherapy Curve (NICE CG98)',
+          child: BilirubinChartCard(patient: widget.patient),
         ),
       ],
     );
