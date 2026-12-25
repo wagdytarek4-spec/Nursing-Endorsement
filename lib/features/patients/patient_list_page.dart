@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/clinical/clinical_alerts.dart';
 import '../../../core/clinical/clinical_calculators.dart';
+import '../../../core/platform/web_platform.dart' as web_platform;
 import '../../../core/theme/medicus_theme.dart';
 import '../../../models/patient.dart';
 import '../../../models/shift_handover.dart';
@@ -60,22 +61,59 @@ class _PatientListPageState extends State<PatientListPage> {
       !p.hasWeightForDate(_todayIsoKey());
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
+  bool _handledInitialDeepLink = false;
   late final Listenable _combined = Listenable.merge([patientStore, appState]);
+
+  void _checkInitialPatientDeepLink() {
+    if (_handledInitialDeepLink || !patientStore.loaded) return;
+    final targetId = web_platform.getInitialPatientIdFromUrl();
+    if (targetId.isEmpty) {
+      _handledInitialDeepLink = true;
+      return;
+    }
+    Patient? match;
+    for (final p in patientStore.items) {
+      if (p.id == targetId) {
+        match = p;
+        break;
+      }
+    }
+    _handledInitialDeepLink = true;
+    web_platform.clearPatientIdFromUrl();
+    if (match != null && mounted) {
+      final selected = match;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PatientDetailPage(
+              patientId: selected.id,
+              initialPatient: selected,
+            ),
+          ),
+        );
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     if (!patientStore.loaded) patientStore.load();
+    patientStore.addListener(_checkInitialPatientDeepLink);
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       appState.sendMotivationalNotification();
+      _checkInitialPatientDeepLink();
     });
   }
 
   @override
   void dispose() {
+    patientStore.removeListener(_checkInitialPatientDeepLink);
     _clockTimer?.cancel();
     super.dispose();
   }

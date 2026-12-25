@@ -76,3 +76,28 @@ Future<String?> registerBiometricCredential({
     null;
 
 Future<bool> verifyBiometricCredential(String credentialId) async => false;
+
+bool isPushSupported() => false;
+
+String getInitialPatientIdFromUrl() => '';
+
+void clearPatientIdFromUrl() {}
+
+Future<({String? token, String? error})> registerFcmWebToken({
+  required String firebaseConfigJson,
+  required String vapidKey,
+  bool requestPermission = false,
+}) async =>
+    (token: null, error: 'unsupported');
+
+Future<bool> deleteFcmWebToken({
+  required String firebaseConfigJson,
+}) async =>
+    false;
+
+Future<({int status, String body})> postJsonWithAuth(
+  String url,
+  String jsonBody,
+  String bearerToken,
+) async =>
+    (status: 0, body: 'Not supported on this platform');

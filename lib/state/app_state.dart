@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/auth_helpers.dart';
 import '../core/platform/web_platform.dart' as web_platform;
+import '../firebase_options.dart';
 import '../models/department.dart';
 import '../models/patient.dart';
 import '../models/user_role.dart';
@@ -59,6 +60,10 @@ class AppState extends ChangeNotifier {
   static const _kindWordsKey = 'pref_kind_words_enabled';
   static const _geminiKeyPref = 'pref_gemini_api_key';
   static const _onDutyPrefKey = 'pref_on_duty';
+  static const _fcmTokenPrefKey = 'pref_fcm_token';
+  static const _vapidKeyPrefKey = 'pref_push_vapid_key';
+  static const _sendTestPushUrl =
+      'https://us-central1-endorsment-46b2c.cloudfunctions.net/sendTestPush';
   static const _savedEmailPrefKey = 'saved_login_email';
   static const _bioEnabledPrefKey = 'biometric_enabled';
   static const _bioCredPrefKey = 'biometric_cred_id';
@@ -111,6 +116,11 @@ class AppState extends ChangeNotifier {
   bool soundsEnabled = true;
   bool kindWordsEnabled = true;
   bool onDuty = true;
+  String pushVapidKey = '';
+  String fcmToken = '';
+  String pushStatus = 'idle'; // idle|active|needs_key|denied|unsupported|off_duty|error
+  String pushError = '';
+  bool _pushSyncInFlight = false;
   bool _motivationSentThisSession = false;
   FollowUpAlert? liveBannerAlert;
   Timer? _liveBannerTimer;
@@ -153,6 +163,7 @@ class AppState extends ChangeNotifier {
   StreamSubscription? _deptSub;
   StreamSubscription? _labsSub;
   StreamSubscription? _tabsSub;
+  StreamSubscription? _pushSub;
   StreamSubscription? _presenceSub;
   Timer? _heartbeatTimer;
   Timer? _reminderTimer;
@@ -179,6 +190,8 @@ class AppState extends ChangeNotifier {
       soundsEnabled = _prefs!.getBool(_soundsEnabledKey) ?? true;
       kindWordsEnabled = _prefs!.getBool(_kindWordsKey) ?? true;
       onDuty = _prefs!.getBool(_onDutyPrefKey) ?? true;
+      pushVapidKey = _prefs!.getString(_vapidKeyPrefKey) ?? '';
+      fcmToken = _prefs!.getString(_fcmTokenPrefKey) ?? '';
       geminiApiKey = _prefs!.getString(_geminiKeyPref) ?? '';
       savedLoginEmail = _prefs!.getString(_savedEmailPrefKey) ?? '';
       biometricEnabled = _prefs!.getBool(_bioEnabledPrefKey) ?? false;
@@ -236,6 +249,11 @@ class AppState extends ChangeNotifier {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs!.setBool(_notifEnabledKey, enabled);
     } catch (_) {}
+    if (enabled && onDuty) {
+      unawaited(syncFcmToken(requestPermission: true));
+    } else {
+      unawaited(_unregisterFcmToken());
+    }
   }
 
   Future<void> setSoundsEnabled(bool enabled) async {
@@ -417,6 +435,188 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String get _webFirebaseConfigJson {
+    final opts = DefaultFirebaseOptions.web;
+    return jsonEncode({
+      'apiKey': opts.apiKey,
+      'appId': opts.appId,
+      'messagingSenderId': opts.messagingSenderId,
+      'projectId': opts.projectId,
+      'authDomain': opts.authDomain,
+      'storageBucket': opts.storageBucket,
+      'measurementId': opts.measurementId,
+    });
+  }
+
+  Future<void> savePushVapidKey(String rawKey) async {
+    final clean = rawKey.trim();
+    pushVapidKey = clean;
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      if (clean.isEmpty) {
+        await _prefs!.remove(_vapidKeyPrefKey);
+      } else {
+        await _prefs!.setString(_vapidKeyPrefKey, clean);
+      }
+    } catch (_) {}
+    try {
+      await FirebaseFirestore.instance.collection('settings').doc('push').set({
+        'vapidKey': clean,
+        'enabled': clean.isNotEmpty,
+        'updatedBy': currentUserName,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+    if (clean.isNotEmpty && onDuty && notificationsEnabled) {
+      await syncFcmToken(requestPermission: false);
+    } else if (clean.isEmpty) {
+      pushStatus = 'needs_key';
+      notifyListeners();
+    }
+  }
+
+  Future<void> _syncOnDutyDoc(bool value) async {
+    if (_uid == null || _uid!.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_uid)
+          .set({'onDuty': value}, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  Future<void> _unregisterFcmToken({String? uidOverride}) async {
+    final prevToken = fcmToken;
+    final uid = uidOverride ?? _uid;
+    fcmToken = '';
+    pushStatus = onDuty ? 'idle' : 'off_duty';
+    pushError = '';
+    notifyListeners();
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs!.remove(_fcmTokenPrefKey);
+    } catch (_) {}
+    if (uid != null && uid.isNotEmpty && prevToken.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'fcmTokens': FieldValue.arrayRemove([prevToken]),
+          'fcmUpdatedAt': DateTime.now().millisecondsSinceEpoch,
+        }, SetOptions(merge: true));
+      } catch (_) {}
+    }
+  }
+
+  Future<bool> syncFcmToken({bool requestPermission = false}) async {
+    if (_pushSyncInFlight) return fcmToken.isNotEmpty;
+    if (!onDuty || !notificationsEnabled) {
+      pushStatus = 'off_duty';
+      pushError = '';
+      notifyListeners();
+      return false;
+    }
+    if (!web_platform.isPushSupported()) {
+      pushStatus = 'unsupported';
+      pushError = '';
+      notifyListeners();
+      return false;
+    }
+    if (pushVapidKey.trim().isEmpty) {
+      pushStatus = 'needs_key';
+      pushError = '';
+      notifyListeners();
+      return false;
+    }
+
+    _pushSyncInFlight = true;
+    try {
+      final res = await web_platform.registerFcmWebToken(
+        firebaseConfigJson: _webFirebaseConfigJson,
+        vapidKey: pushVapidKey.trim(),
+        requestPermission: requestPermission,
+      );
+      if (res.token != null && res.token!.isNotEmpty) {
+        fcmToken = res.token!;
+        pushStatus = 'active';
+        pushError = '';
+        try {
+          _prefs ??= await SharedPreferences.getInstance();
+          await _prefs!.setString(_fcmTokenPrefKey, fcmToken);
+        } catch (_) {}
+        if (_uid != null && _uid!.isNotEmpty) {
+          try {
+            await FirebaseFirestore.instance
+                .collection('users')
+                .doc(_uid)
+                .set({
+              'onDuty': true,
+              'fcmTokens': FieldValue.arrayUnion([fcmToken]),
+              'fcmUpdatedAt': DateTime.now().millisecondsSinceEpoch,
+            }, SetOptions(merge: true));
+          } catch (e) {
+            pushError = 'Token saved locally but Firestore sync failed: $e';
+          }
+        }
+        notifyListeners();
+        return true;
+      }
+
+      final err = res.error ?? 'unknown_error';
+      if (err == 'permission_denied') {
+        pushStatus = 'denied';
+        pushError = 'Notification permission blocked in browser/phone settings.';
+      } else if (err == 'permission_default') {
+        pushStatus = 'idle';
+        pushError = '';
+      } else if (err == 'unsupported') {
+        pushStatus = 'unsupported';
+        pushError = '';
+      } else if (err == 'missing_vapid_key') {
+        pushStatus = 'needs_key';
+        pushError = '';
+      } else {
+        pushStatus = 'error';
+        pushError = err;
+      }
+      notifyListeners();
+      return false;
+    } finally {
+      _pushSyncInFlight = false;
+    }
+  }
+
+  Future<String?> sendServerTestPush() async {
+    final user = _authUser;
+    if (user == null) return 'Sign in first.';
+    if (!onDuty) return 'Turn On Duty ON first.';
+    if (fcmToken.isEmpty) {
+      final ok = await syncFcmToken(requestPermission: true);
+      if (!ok) {
+        return pushStatus == 'needs_key'
+            ? 'Paste the Firebase Web Push VAPID Key first.'
+            : (pushError.isNotEmpty
+                ? pushError
+                : 'Enable phone notification permission first.');
+      }
+    }
+    try {
+      final idToken = await user.getIdToken();
+      if (idToken == null || idToken.isEmpty) return 'Could not verify session.';
+      final resp = await web_platform.postJsonWithAuth(
+        _sendTestPushUrl,
+        '{}',
+        idToken,
+      );
+      if (resp.status == 200) return null;
+      if (resp.status == 0) {
+        return 'Server push endpoint is available on web once Functions are deployed.';
+      }
+      return 'Server push failed (${resp.status}): ${resp.body}';
+    } catch (e) {
+      return 'Deploy Firebase Functions first to send closed-app pushes ($e)';
+    }
+  }
+
   Future<void> setOnDuty(bool value) async {
     onDuty = value;
     notifyListeners();
@@ -425,16 +625,16 @@ class AppState extends ChangeNotifier {
       await _prefs!.setBool(_onDutyPrefKey, value);
     } catch (_) {}
     // Sync onDuty flag to Firestore so FCM Cloud Function targets only On Duty staff.
-    if (_uid != null && _uid!.isNotEmpty) {
-      try {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(_uid)
-            .set({'onDuty': value}, SetOptions(merge: true));
-      } catch (_) {}
-    }
-    if (value && notificationsEnabled && kindWordsEnabled) {
-      unawaited(sendMotivationalNotification(force: true));
+    await _syncOnDutyDoc(value);
+    if (value) {
+      if (notificationsEnabled) {
+        unawaited(syncFcmToken(requestPermission: true));
+      }
+      if (notificationsEnabled && kindWordsEnabled) {
+        unawaited(sendMotivationalNotification(force: true));
+      }
+    } else {
+      await _unregisterFcmToken();
     }
   }
 
@@ -838,7 +1038,28 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     });
 
-    // 6. Follow Up reminder ticker
+    // 6. Background Web Push settings (shared VAPID key) & initial On-Duty sync
+    unawaited(_syncOnDutyDoc(onDuty));
+    _pushSub = db.collection('settings').doc('push').snapshots().listen((doc) {
+      final data = doc.data();
+      final remoteKey = (data?['vapidKey'] ?? '').toString().trim();
+      if (remoteKey.isNotEmpty) {
+        pushVapidKey = remoteKey;
+        _prefs?.setString(_vapidKeyPrefKey, remoteKey);
+      }
+      if (onDuty && notificationsEnabled) {
+        unawaited(syncFcmToken(requestPermission: false));
+      } else {
+        pushStatus = 'off_duty';
+        notifyListeners();
+      }
+    }, onError: (_) {
+      if (onDuty && notificationsEnabled) {
+        unawaited(syncFcmToken(requestPermission: false));
+      }
+    });
+
+    // 7. Follow Up reminder ticker
     _reminderTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       _evaluateFollowUpReminders();
     });
@@ -985,6 +1206,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> stop() async {
     if (_started && _uid != null) {
+      await _unregisterFcmToken(uidOverride: _uid);
       await _updatePresence(online: false, uidOverride: _uid);
     }
     _started = false;
@@ -1001,6 +1223,7 @@ class AppState extends ChangeNotifier {
     await _deptSub?.cancel();
     await _labsSub?.cancel();
     await _tabsSub?.cancel();
+    await _pushSub?.cancel();
     await _presenceSub?.cancel();
     _heartbeatTimer?.cancel();
     _reminderTimer?.cancel();

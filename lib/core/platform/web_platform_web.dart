@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'package:web/web.dart' as web;
@@ -418,4 +419,110 @@ Future<bool> verifyBiometricCredential(String credentialId) async {
   } catch (_) {
     return false;
   }
+}
+
+bool isPushSupported() {
+  try {
+    if (!globalContext.has('Notification')) return false;
+    if (!globalContext.has('PushManager')) return false;
+    return web.window.navigator.has('serviceWorker');
+  } catch (_) {
+    return false;
+  }
+}
+
+String getInitialPatientIdFromUrl() {
+  try {
+    final uri = Uri.tryParse(web.window.location.href);
+    return (uri?.queryParameters['patient'] ?? '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+void clearPatientIdFromUrl() {
+  try {
+    final uri = Uri.tryParse(web.window.location.href);
+    if (uri == null || !uri.queryParameters.containsKey('patient')) return;
+    final params = Map<String, String>.from(uri.queryParameters)
+      ..remove('patient');
+    final next = uri.replace(
+      queryParameters: params.isEmpty ? null : params,
+    );
+    web.window.history.replaceState(null, '', next.toString());
+  } catch (_) {}
+}
+
+Future<({String? token, String? error})> registerFcmWebToken({
+  required String firebaseConfigJson,
+  required String vapidKey,
+  bool requestPermission = false,
+}) async {
+  try {
+    if (!isPushSupported()) return (token: null, error: 'unsupported');
+    if (!globalContext.has('nicuFcm')) {
+      return (token: null, error: 'bridge_missing');
+    }
+    final bridge = globalContext.getProperty<JSObject>('nicuFcm'.toJS);
+    final raw = await bridge
+        .callMethod<JSPromise<JSString>>(
+          'registerToken'.toJS,
+          firebaseConfigJson.toJS,
+          vapidKey.toJS,
+          requestPermission.toJS,
+        )
+        .toDart;
+    final decoded = jsonDecode(raw.toDart);
+    if (decoded is Map) {
+      final tok = (decoded['token'] ?? '').toString().trim();
+      final err = (decoded['error'] ?? '').toString().trim();
+      if (tok.isNotEmpty) return (token: tok, error: null);
+      return (token: null, error: err.isEmpty ? 'unknown_error' : err);
+    }
+    return (token: null, error: 'invalid_response');
+  } catch (e) {
+    return (token: null, error: e.toString());
+  }
+}
+
+Future<bool> deleteFcmWebToken({
+  required String firebaseConfigJson,
+}) async {
+  try {
+    if (!globalContext.has('nicuFcm')) return false;
+    final bridge = globalContext.getProperty<JSObject>('nicuFcm'.toJS);
+    final res = await bridge
+        .callMethod<JSPromise<JSBoolean>>(
+          'deleteToken'.toJS,
+          firebaseConfigJson.toJS,
+        )
+        .toDart;
+    return res.toDart;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<({int status, String body})> postJsonWithAuth(
+  String url,
+  String jsonBody,
+  String bearerToken,
+) async {
+  final headers = web.Headers();
+  headers.append('Content-Type', 'application/json');
+  if (bearerToken.trim().isNotEmpty) {
+    headers.append('Authorization', 'Bearer ${bearerToken.trim()}');
+  }
+  final response = await web.window
+      .fetch(
+        url.toJS,
+        web.RequestInit(
+          method: 'POST',
+          headers: headers,
+          body: jsonBody.toJS,
+        ),
+      )
+      .toDart;
+  final text = (await response.text().toDart).toDart;
+  return (status: response.status, body: text);
 }

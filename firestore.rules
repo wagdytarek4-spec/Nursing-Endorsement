@@ -85,12 +85,12 @@ service cloud.firestore {
             && (!('allowedDepts' in request.resource.data)
                 || request.resource.data.allowedDepts.size() == 0));
 
-      // Admins manage approvals, roles, and department access; regular users only update name/email/seen.
+      // Admins manage approvals, roles, and department access; regular users update profile/seen/push state.
       allow update: if isAdmin()
         || (isSignedIn()
             && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['name', 'email', 'seen']));
+                .hasOnly(['name', 'email', 'seen', 'onDuty', 'fcmTokens', 'fcmUpdatedAt']));
 
       allow delete: if isAdmin();
     }

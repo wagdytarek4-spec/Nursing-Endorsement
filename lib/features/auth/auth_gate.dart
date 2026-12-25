@@ -1044,6 +1044,8 @@ class AccountPage extends StatelessWidget {
                         onChanged: (v) => appState.setKindWordsEnabled(v),
                       ),
                     ]),
+                    const Divider(height: 22),
+                    _PhonePushSettingsTile(),
                   ],
                 ),
               ),
@@ -2107,6 +2109,257 @@ class _StaffAccessCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PhonePushSettingsTile extends StatefulWidget {
+  @override
+  State<_PhonePushSettingsTile> createState() => _PhonePushSettingsTileState();
+}
+
+class _PhonePushSettingsTileState extends State<_PhonePushSettingsTile> {
+  final _vapidCtrl = TextEditingController();
+  bool _busy = false;
+  bool _showKeyBox = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _vapidCtrl.text = appState.pushVapidKey;
+  }
+
+  @override
+  void dispose() {
+    _vapidCtrl.dispose();
+    super.dispose();
+  }
+
+  ({String label, Color color, IconData icon}) _statusBadge() {
+    if (!appState.onDuty || !appState.notificationsEnabled) {
+      return (
+        label: 'Off Duty',
+        color: const Color(0xFF64748B),
+        icon: Icons.bedtime_outlined,
+      );
+    }
+    switch (appState.pushStatus) {
+      case 'active':
+        return (
+          label: 'Active (Phone Locked)',
+          color: const Color(0xFF16A34A),
+          icon: Icons.verified_outlined,
+        );
+      case 'needs_key':
+        return (
+          label: 'Needs VAPID Key',
+          color: const Color(0xFFD97706),
+          icon: Icons.key_outlined,
+        );
+      case 'denied':
+        return (
+          label: 'Permission Blocked',
+          color: const Color(0xFFDC2626),
+          icon: Icons.block_outlined,
+        );
+      case 'unsupported':
+        return (
+          label: 'Browser Unsupported',
+          color: const Color(0xFF64748B),
+          icon: Icons.info_outline,
+        );
+      case 'error':
+        return (
+          label: 'Setup Error',
+          color: const Color(0xFFDC2626),
+          icon: Icons.error_outline,
+        );
+      default:
+        return (
+          label: 'Ready to Enable',
+          color: const Color(0xFF0284C7),
+          icon: Icons.notifications_active_outlined,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final badge = _statusBadge();
+        final muted = MC.mutedOf(context);
+        final isActive = appState.pushStatus == 'active';
+        if (_vapidCtrl.text.isEmpty && appState.pushVapidKey.isNotEmpty) {
+          _vapidCtrl.text = appState.pushVapidKey;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.phonelink_ring_outlined,
+                    size: 20, color: badge.color),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Background Phone Push',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Receive alerts outside the app while On Duty (even when closed or locked).',
+                        style: TextStyle(fontSize: 11.5, color: muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: badge.color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: badge.color.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(badge.icon, size: 13, color: badge.color),
+                            const SizedBox(width: 4),
+                            Text(
+                              badge.label,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: badge.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (appState.pushError.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                appState.pushError,
+                style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626)),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          setState(() => _busy = true);
+                          if (!appState.onDuty) {
+                            await appState.setOnDuty(true);
+                          }
+                          final ok = await appState.syncFcmToken(
+                            requestPermission: true,
+                          );
+                          if (mounted) setState(() => _busy = false);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Phone background push enabled for this device!'
+                                      : (appState.pushStatus == 'needs_key'
+                                          ? 'Admin needs to add the Firebase Web Push VAPID Key first.'
+                                          : 'Could not enable push: ${appState.pushError.isNotEmpty ? appState.pushError : appState.pushStatus}'),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                  icon: Icon(
+                    isActive ? Icons.sync : Icons.notifications_active,
+                    size: 16,
+                  ),
+                  label: Text(isActive ? 'Refresh Device' : 'Enable on Phone'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          setState(() => _busy = true);
+                          final err = await appState.sendServerTestPush();
+                          if (mounted) setState(() => _busy = false);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  err ??
+                                      'Server test push sent! Lock your phone or check notifications.',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.send_to_mobile, size: 16),
+                  label: const Text('Test Server Push'),
+                ),
+                if (appState.isAdmin)
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _showKeyBox = !_showKeyBox),
+                    icon: const Icon(Icons.key, size: 16),
+                    label: Text(
+                      appState.pushVapidKey.isEmpty
+                          ? 'Add VAPID Key'
+                          : 'VAPID Key',
+                    ),
+                  ),
+              ],
+            ),
+            if (appState.isAdmin &&
+                (_showKeyBox || appState.pushVapidKey.isEmpty)) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: _vapidCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Firebase Web Push VAPID Key (Shared with all staff)',
+                  hintText: 'Paste key from Project Settings → Cloud Messaging',
+                  isDense: true,
+                  suffixIcon: IconButton(
+                    tooltip: 'Save VAPID Key',
+                    icon: const Icon(Icons.check_circle_outline),
+                    onPressed: () async {
+                      await appState.savePushVapidKey(_vapidCtrl.text);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('VAPID key saved & shared with staff!'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              'Tip: On iPhone/Android, tap "Add to Home Screen" so alerts arrive reliably even when the browser is closed.',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+          ],
+        );
+      },
     );
   }
 }
