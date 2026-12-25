@@ -1101,22 +1101,6 @@ class PatientTabBody extends StatelessWidget {
             ],
           ),
         ),
-        _openCard(
-          context,
-          'ISBAR Handover',
-          14,
-          _txt(p.g('last_handover').isEmpty
-              ? 'No signed shift handover yet'
-              : p.g('last_handover')),
-        ),
-        _openCard(
-          context,
-          'Fluid Balance (I/O)',
-          15,
-          _txt(p.records('io_records').isEmpty
-              ? 'Open calculators & I/O balance'
-              : (p.records('io_records').last['summary'] ?? '').toString()),
-        ),
         _openCard(context, 'Imaging', 4,
             _txt('${p.records('imaging_records').length} studies')),
         _openCard(context, 'Cultures', 5,

@@ -181,7 +181,7 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
   static const _groups = [
     ('Antibiotics', 'Antibiotic', 'No antibiotics.'),
     ('Oral medications', 'Oral', 'No oral medications.'),
-    ('Nebulizers / Sessions', 'Sessions', 'No nebulizer sessions.'),
+    ('Nebulizers', 'Sessions', 'No nebulizers.'),
     ('Inotropes', 'Inotrope', 'No inotropes.'),
     ('Other medications', 'Other', 'No other medications.'),
     ('Fluids & TPN', 'Fluids & TPN', 'No IV fluids or TPN.'),
@@ -210,11 +210,23 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
   static const _quickSessions = [
     'Pulmicort',
     'Atrovent',
-    'Ventolin',
+    'Farcolin',
     'Magnesium',
+  ];
+  static const _quickInotropes = [
+    'Dopamine',
+    'Dobutrex',
+    'Noradrenaline',
+    'Adrenaline',
+    'Primacor',
+    'Dormicum',
+    'Fentanyl',
+    'Precedex',
   ];
   static const _quickFluids = [
     'TPN',
+    'Neoment',
+    'Pediament',
     'D10W',
     'D5W',
     '0.9% NaCl',
@@ -227,6 +239,7 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
         'Antibiotic' => _quickAbx,
         'Oral' => _quickOral,
         'Sessions' => _quickSessions,
+        'Inotrope' => _quickInotropes,
         'Fluids & TPN' => _quickFluids,
         _ => const [],
       };
@@ -277,7 +290,8 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
         cat.contains('oral')) {
       return 'Oral';
     }
-    if (name.contains('dopa') ||
+    if (_quickInotropes.any((i) => name.contains(i.toLowerCase())) ||
+        name.contains('dopa') ||
         name.contains('dobut') ||
         name.contains('adren') ||
         name.contains('epin') ||
@@ -286,6 +300,8 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
       return 'Inotrope';
     }
     if (name.contains('tpn') ||
+        name.contains('neoment') ||
+        name.contains('pediament') ||
         name.contains('d10') ||
         name.contains('d5') ||
         name.contains('fluid') ||
@@ -314,6 +330,7 @@ class _GroupedMedicationsTabState extends State<GroupedMedicationsTab> {
         _route = switch (groupKey) {
           'Oral' => 'Oral',
           'Sessions' => 'Nebulizer',
+          'Inotrope' => 'Infusion',
           'Fluids & TPN' => 'TPN',
           _ => 'IV',
         };
