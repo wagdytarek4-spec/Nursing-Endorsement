@@ -7,12 +7,14 @@ import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
 import 'clinical_calculators_tab.dart';
+import 'connection_visual_section.dart';
 import 'grouped_sections.dart';
 import 'inline_record_sections.dart';
 import 'isbar_handover_tab.dart';
 import 'lab_sheet_section.dart';
 import 'patient_common.dart';
 import 'patient_print_exporter.dart';
+import 'ventilation_module.dart';
 
 
 DateTime? _tryDate(String value) {
@@ -497,58 +499,6 @@ class PatientTabBody extends StatelessWidget {
     if (ok == true && parts.isNotEmpty) {
       _updateImmediate('gas', '$sampleType: ${parts.join(', ')}');
     }
-  }
-
-  // ================= Ventilation =================
-  Widget _ventTab() {
-    final type = p.g('vent_type');
-    final isVent = type == 'Ventilator';
-    final isCpap = type == 'CPAP';
-    final isNasal = type == 'Nasal Cannula';
-    final isHighFlow = type == 'High Flow';
-    return SectionCard(
-      title: 'Respiratory Support',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('Type of support'),
-        _choice('vent_type', [
-          'Ventilator',
-          'CPAP',
-          'High Flow',
-          'Nasal Cannula',
-          'Head Box',
-          'Incubator',
-          'Room Air',
-        ]),
-        const SizedBox(height: 14),
-        if (isVent) ...[
-          _field('vent_mode', 'Mode', hint: 'e.g. SIMV / AC / PSV'),
-          _field('vent_pip', 'PIP'),
-          _field('vent_peep', 'PEEP'),
-          _field('vent_fio2', 'FiO2 (%)'),
-          _field('vent_rate', 'Rate / min'),
-        ] else if (isCpap) ...[
-          _field('vent_peep', 'PEEP'),
-          _field('vent_fio2', 'FiO2 (%)'),
-        ] else if (isHighFlow) ...[
-          _field('vent_flow', 'Flow (L/min)'),
-          _field('vent_fio2', 'FiO2 (%)'),
-        ] else if (isNasal) ...[
-          _field('vent_flow', 'Flow (L/min)'),
-        ] else if (type == 'Head Box') ...[
-          _field('vent_fio2', 'FiO2 (%)'),
-        ] else if (type == 'Incubator') ...[
-          _field('vent_fio2', 'FiO2 (%)'),
-        ] else if (type == 'Room Air') ...[
-          const Text('Room air — no supplemental oxygen.'),
-        ] else ...[
-          const Text(
-            'Select the current respiratory support to show its relevant settings.',
-          ),
-        ],
-        const SizedBox(height: 8),
-        _field('vent_notes', 'Notes', lines: 3),
-      ]),
-    );
   }
 
   // ================= Phototherapy (Connection tab) =================
@@ -1059,8 +1009,15 @@ class PatientTabBody extends StatelessWidget {
           10,
           _bullets(p
               .records('connections')
-              .map((r) =>
-                  '${r['type'] ?? ''} — Size ${r['size'] ?? '-'} — Fixed at ${r['secured'] ?? '-'}')
+              .map((r) => [
+                    '${r['type'] ?? ''}',
+                    if ((r['location'] ?? '').toString().trim().isNotEmpty)
+                      '@ ${r['location']}',
+                    if ((r['size'] ?? '').toString().trim().isNotEmpty)
+                      'Size ${r['size']}',
+                    if ((r['secured'] ?? '').toString().trim().isNotEmpty)
+                      'Depth ${r['secured']}',
+                  ].where((e) => e.trim().isNotEmpty).join(' · '))
               .toList()),
         ),
         _openCard(
@@ -1235,9 +1192,9 @@ class PatientTabBody extends StatelessWidget {
             ),
           ],
         ]),
-      9 => _ventTab(),
+      9 => VentilationModule(patient: p, readOnly: readOnly),
       10 => Column(children: [
-          InlineConnectionSection(patient: p, readOnly: readOnly),
+          ConnectionVisualSection(patient: p, readOnly: readOnly),
           const SizedBox(height: 14),
           _phototherapyCard(context),
         ]),

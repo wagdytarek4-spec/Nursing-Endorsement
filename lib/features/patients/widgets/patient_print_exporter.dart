@@ -178,6 +178,7 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
       final cLines = <String>[];
       final type = (c['type'] ?? '').toString().trim();
       if (type.isNotEmpty) cLines.add('<b>${esc(type)}</b>');
+      addField(cLines, 'Site', (c['location'] ?? '').toString());
       addField(cLines, 'Size', (c['size'] ?? '').toString());
       addField(cLines, 'Secured at', (c['secured'] ?? '').toString());
       addField(
@@ -185,6 +186,7 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
         'Insertion',
         formatDateWithoutYear((c['date'] ?? '').toString()),
       );
+      addField(cLines, 'By', (c['performedBy'] ?? '').toString());
       if (cLines.isNotEmpty) connectionParts.add(cLines.join('<br>'));
     }
     final photoLines = <String>[];
@@ -282,6 +284,12 @@ ${showNicuSticker ? '<img class="nicu-sticker" alt="NICU Awareness sticker" src=
     addField(ventLines, 'Flow', baby.g('vent_flow'));
     addField(ventLines, 'FiO2', baby.g('vent_fio2'));
     addField(ventLines, 'Rate', baby.g('vent_rate'));
+    addField(ventLines, 'Ti', baby.g('vent_ti'));
+    addField(ventLines, 'ETT', baby.g('vent_ett_size'));
+    addField(ventLines, 'Depth', baby.g('vent_ett_depth'));
+    addField(ventLines, 'SpO2', baby.g('vent_spo2'));
+    addField(ventLines, 'RR', baby.g('vent_total_rr'));
+    addField(ventLines, 'Air entry', baby.g('vent_air_entry'));
     addField(ventLines, 'Notes', baby.g('vent_notes'));
     final ventilationHtml = ventLines.join('<br>');
 
