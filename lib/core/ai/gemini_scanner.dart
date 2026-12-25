@@ -237,3 +237,114 @@ Do NOT invent information.''';
   );
   return parseImagingScanJson(text);
 }
+
+class CaseExplanation {
+  final String diagnosis;
+  final String riskFactors;
+  final String connections;
+  final String medications;
+  final String bloodProducts;
+
+  const CaseExplanation({
+    required this.diagnosis,
+    required this.riskFactors,
+    required this.connections,
+    required this.medications,
+    required this.bloodProducts,
+  });
+
+  String toPlainText({required bool arabic}) {
+    if (arabic) {
+      return [
+        '1) شرح التشخيص:\n$diagnosis',
+        '2) عوامل الخطورة:\n$riskFactors',
+        '3) التركيبات والخطوط:\n$connections',
+        '4) كل علاج ودوره:\n$medications',
+        '5) سبب نقل الدم ومشتقاته:\n$bloodProducts',
+        '\n(ملخص تعليمي بالذكاء الاصطناعي — يُرجى مراجعة الاستشاري وبروتوكول الوحدة دائماً)',
+      ].join('\n\n');
+    }
+    return [
+      '1) Diagnosis Explanation:\n$diagnosis',
+      '2) Risk Factors:\n$riskFactors',
+      '3) Connections & Lines:\n$connections',
+      '4) Medications Purpose:\n$medications',
+      '5) Blood Products Rationale:\n$bloodProducts',
+      '\n(AI-generated educational summary — always verify with the attending consultant and unit protocol.)',
+    ].join('\n\n');
+  }
+}
+
+CaseExplanation parseCaseExplanationJson(String rawText) {
+  final decoded = extractJsonObject(rawText);
+  if (decoded == null) {
+    throw const FormatException('Could not parse AI explanation.');
+  }
+  String str(String key) => (decoded[key] ?? '').toString().trim();
+  return CaseExplanation(
+    diagnosis: str('diagnosis'),
+    riskFactors: str('risk_factors'),
+    connections: str('connections'),
+    medications: str('medications'),
+    bloodProducts: str('blood_products'),
+  );
+}
+
+Future<CaseExplanation> explainPatientCase({
+  required String apiKey,
+  required String clinicalSnapshot,
+  bool arabic = true,
+}) async {
+  final key = apiKey.trim();
+  if (key.isEmpty) {
+    throw StateError(
+      'Add your Gemini API key in Account settings first to enable AI explanations.',
+    );
+  }
+  final lang = arabic
+      ? 'Arabic (clear, warm medical Egyptian/MSA style, keeping standard English medical terms like RDS, CPAP, UVC, PRBCs, sepsis inside parentheses or inline where helpful)'
+      : 'clear, concise clinical English';
+
+  final prompt = '''
+You are a senior NICU clinical educator teaching nurses during shift handover.
+Explain the following baby's clinical record strictly in $lang.
+Base every explanation ONLY on the provided patient data; do NOT invent labs or diagnoses that are missing. If a section has no recorded data, clearly state that nothing is recorded yet and briefly note what to watch for.
+
+PATIENT RECORD:
+$clinicalSnapshot
+
+Return STRICT JSON only with these exact 5 string keys (use concise bullet lines separated by \\n inside each string):
+{
+  "diagnosis": "Explain the diagnosis simply and clinically for this baby.",
+  "risk_factors": "List the maternal, perinatal, prematurity, respiratory, lab, or infection risk factors evident from the record.",
+  "connections": "Explain why each recorded line/tube/phototherapy device is used and key nursing safety checks for its exact location.",
+  "medications": "Explain what each recorded medication/antibiotic/inotrope/fluid is for in this baby and key monitoring points.",
+  "blood_products": "Explain the likely clinical reason for each recorded blood product (PRBCs/FFP/Platelets/CRYO) referencing labs/context, or note none given."
+}''';
+
+  final url =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${Uri.encodeQueryComponent(key)}';
+  final payload = jsonEncode({
+    'contents': [
+      {
+        'parts': [
+          {'text': prompt},
+        ],
+      },
+    ],
+    'generationConfig': {
+      'temperature': 0.25,
+      'responseMimeType': 'application/json',
+    },
+  });
+
+  final res = await web_platform.postJson(url, payload);
+  if (res.status < 200 || res.status >= 300) {
+    throw StateError(_extractApiError(res.body, res.status));
+  }
+  final text = _extractCandidateText(res.body);
+  if (text.isEmpty) {
+    throw StateError('Empty response from Gemini. Please try again.');
+  }
+  return parseCaseExplanationJson(text);
+}

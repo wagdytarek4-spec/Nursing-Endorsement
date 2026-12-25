@@ -32,10 +32,11 @@ const _tabs = [
   ('Calc & I/O', Icons.calculate_outlined, Color(0xFF4F46E5)),
   ('Report', Icons.description_outlined, Color(0xFF0D9488)),
   ('To Do', Icons.medical_services_rounded, Color(0xFF2563EB)),
+  ('AI Guide', Icons.auto_awesome_rounded, Color(0xFF9333EA)),
 ];
 
-/// Consolidated main icon bar order including Ventilation, Connection, Feeding, and Event.
-const _primaryTabOrder = [0, 1, 17, 3, 4, 8, 9, 10, 11, 12, 15, 16];
+/// Consolidated main icon bar order including AI Guide, Ventilation, Connection, Feeding, and Event.
+const _primaryTabOrder = [0, 18, 1, 17, 3, 4, 8, 9, 10, 11, 12, 15, 16];
 
 class PatientDetailPage extends StatefulWidget {
   final String patientId;

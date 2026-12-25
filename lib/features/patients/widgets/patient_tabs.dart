@@ -6,6 +6,7 @@ import '../../../models/shift_handover.dart';
 import '../../../state/app_state.dart';
 import '../../../state/patient_store.dart';
 import '../patient_audit_log_page.dart';
+import 'ai_case_explainer_tab.dart';
 import 'bilirubin_chart_card.dart';
 import 'clinical_calculators_tab.dart';
 import 'connection_visual_section.dart';
@@ -1085,6 +1086,7 @@ class PatientTabBody extends StatelessWidget {
           const SizedBox(height: 14),
           InlineConsultantRoundsSection(patient: p, readOnly: readOnly),
         ]),
+      18 => AiCaseExplainerTab(patient: p),
       _ => _ExportPrintCard(patient: p),
     };
   }
