@@ -477,119 +477,6 @@ class _MedicusShellState extends State<MedicusShell> {
     );
   }
 
-  void _showNotificationsDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (d) => ListenableBuilder(
-        listenable: appState,
-        builder: (d, _) {
-          final alerts = appState.activeAlerts;
-          final perm = appState.notificationPermission;
-          return AlertDialog(
-            title: const Row(children: [
-              Icon(Icons.notifications_active_outlined, color: MC.blue),
-              SizedBox(width: 8),
-              Text('Follow Up Reminders'),
-            ]),
-            content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (perm != 'granted' && perm != 'unsupported') ...[
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(8),
-                          border:
-                              Border.all(color: MC.blue.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(children: [
-                          const Expanded(
-                            child: Text(
-                              'Allow browser notifications to receive Follow Up alerts on your phone.',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: () =>
-                                appState.requestNotificationPermission(),
-                            child: const Text('Enable'),
-                          ),
-                        ]),
-                      ),
-                    ],
-                    if (alerts.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Text(
-                          'No due or upcoming Follow Up reminders right now.',
-                          style: TextStyle(color: MC.muted),
-                        ),
-                      ),
-                    for (final a in alerts)
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.assignment_turned_in_outlined,
-                            color: a.isOverdue
-                                ? Colors.red
-                                : const Color(0xFF00897B),
-                          ),
-                          title: Text(
-                            '${a.patientName} · ${a.remainingText}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: a.isOverdue ? Colors.red : MC.navy,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${a.note}${a.createdBy.isNotEmpty ? '\nby ${a.createdBy}' : ''}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (widget.onOpenFollowUpPatient != null)
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(d);
-                                    widget.onOpenFollowUpPatient!(a.patientId);
-                                  },
-                                  child: const Text('Open'),
-                                ),
-                              IconButton(
-                                tooltip: 'Dismiss',
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: () => appState.dismissAlert(a.id),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(d),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -602,7 +489,6 @@ class _MedicusShellState extends State<MedicusShell> {
             ? '${item.label} · ${appState.selectedDeptName}'
             : item.label;
         final onlineCount = appState.onlineUsers.length;
-        final alertCount = appState.activeAlerts.length;
 
         final side = _Sidebar(
           name: widget.appName,
@@ -641,10 +527,7 @@ class _MedicusShellState extends State<MedicusShell> {
                       count: onlineCount,
                       onTap: _showOnlineUsersDialog,
                     ),
-                    _NotificationBell(
-                      count: alertCount,
-                      onTap: _showNotificationsDialog,
-                    ),
+                    const SizedBox(width: 8),
                   ],
                 ),
           body: Column(
@@ -701,9 +584,7 @@ class _MedicusShellState extends State<MedicusShell> {
                             _TopBar(
                               title: title,
                               onlineCount: onlineCount,
-                              alertCount: alertCount,
                               onOnlineTap: _showOnlineUsersDialog,
-                              onNotificationsTap: _showNotificationsDialog,
                             ),
                           Expanded(child: item.page),
                         ],
@@ -769,26 +650,6 @@ class _OnlinePill extends StatelessWidget {
                 ),
               ),
             ]),
-          ),
-        ),
-      );
-}
-
-class _NotificationBell extends StatelessWidget {
-  final int count;
-  final VoidCallback onTap;
-  const _NotificationBell({required this.count, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: 'Follow Up reminders',
-        onPressed: onTap,
-        icon: Badge(
-          isLabelVisible: count > 0,
-          label: Text('$count'),
-          child: Icon(
-            count > 0 ? Icons.notifications_active : Icons.notifications_none,
-            color: count > 0 ? const Color(0xFFD64545) : MC.muted,
           ),
         ),
       );
@@ -969,16 +830,12 @@ class _Sidebar extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   final String title;
   final int onlineCount;
-  final int alertCount;
   final VoidCallback onOnlineTap;
-  final VoidCallback onNotificationsTap;
 
   const _TopBar({
     required this.title,
     required this.onlineCount,
-    required this.alertCount,
     required this.onOnlineTap,
-    required this.onNotificationsTap,
   });
 
   @override
@@ -1002,9 +859,7 @@ class _TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         _OnlinePill(count: onlineCount, onTap: onOnlineTap),
-        const SizedBox(width: 8),
-        _NotificationBell(count: alertCount, onTap: onNotificationsTap),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Tooltip(
           message:
               '${appState.currentUserName} (${appState.currentRole.label})',
