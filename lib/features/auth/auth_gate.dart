@@ -2170,16 +2170,53 @@ class ApprovalsPage extends StatelessWidget {
                 return '${a.data()['email']}'.compareTo('${b.data()['email']}');
               });
 
+            final pushReadyCount = docs.where((d) {
+              final m = d.data();
+              final t = m['fcmTokens'];
+              final hasToken = t is List &&
+                  t.any((x) => x is String && x.trim().isNotEmpty);
+              return m['onDuty'] == true && hasToken;
+            }).length;
+
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  'Staff Access & Roles',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: MC.headingOf(context),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    Text(
+                      'Staff Access & Roles',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: MC.headingOf(context),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: (pushReadyCount > 0
+                                ? const Color(0xFF1FA37A)
+                                : const Color(0xFFE8A317))
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        'Push Ready: $pushReadyCount / ${docs.length} staff',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: pushReadyCount > 0
+                              ? const Color(0xFF157A5B)
+                              : const Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Card(
@@ -2244,6 +2281,14 @@ class _StaffAccessCard extends StatelessWidget {
     final allowedDepts = access.allowedDepts;
     final hasDeptAccess =
         isOwner || role == UserRole.admin || allDepts || allowedDepts.isNotEmpty;
+    final onDuty = data['onDuty'] == true;
+    final rawTokens = data['fcmTokens'];
+    final tokenCount = rawTokens is List
+        ? rawTokens
+            .where((t) => t is String && t.trim().isNotEmpty)
+            .toSet()
+            .length
+        : 0;
     final depts = appState.departments;
 
     return Padding(
@@ -2279,21 +2324,72 @@ class _StaffAccessCard extends StatelessWidget {
                           RoleBadge(role),
                         ]),
                         const SizedBox(height: 4),
-                        Text(
-                          isOwner
-                              ? 'Primary Admin (Protected)'
-                              : isSelf
-                                  ? 'Your account (Protected — ask another admin to change your access)'
-                                  : approved
-                                      ? 'Approved'
-                                      : 'Waiting for approval',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: approved || isOwner
-                                ? const Color(0xFF157A5B)
-                                : const Color(0xFFB45309),
-                            fontWeight: FontWeight.w500,
-                          ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              isOwner
+                                  ? 'Primary Admin (Protected)'
+                                  : isSelf
+                                      ? 'Your account (Protected — ask another admin to change your access)'
+                                      : approved
+                                          ? 'Approved'
+                                          : 'Waiting for approval',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: approved || isOwner
+                                    ? const Color(0xFF157A5B)
+                                    : const Color(0xFFB45309),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (onDuty
+                                        ? const Color(0xFF1FA37A)
+                                        : const Color(0xFF64748B))
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                onDuty ? 'On Duty' : 'Off Duty',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: onDuty
+                                      ? const Color(0xFF157A5B)
+                                      : MC.mutedOf(context),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (tokenCount > 0
+                                        ? const Color(0xFF1E6FD9)
+                                        : const Color(0xFFE8A317))
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                tokenCount > 0
+                                    ? 'Push: $tokenCount device${tokenCount == 1 ? '' : 's'}'
+                                    : 'No phone push',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokenCount > 0
+                                      ? MC.accentOf(context)
+                                      : const Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
