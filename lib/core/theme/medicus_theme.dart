@@ -179,11 +179,39 @@ class MC {
       isDark(context) ? activePalette().darkSoft : activePalette().soft;
 }
 
+TextTheme _arabicSafeTextTheme(TextTheme base, Color color) {
+  TextStyle? fix(TextStyle? s) => s?.copyWith(
+        color: color,
+        fontFamily: 'Cairo',
+        fontFamilyFallback: const ['Cairo', 'Segoe UI', 'Arial'],
+        letterSpacing: 0,
+      );
+  return base.copyWith(
+    displayLarge: fix(base.displayLarge),
+    displayMedium: fix(base.displayMedium),
+    displaySmall: fix(base.displaySmall),
+    headlineLarge: fix(base.headlineLarge),
+    headlineMedium: fix(base.headlineMedium),
+    headlineSmall: fix(base.headlineSmall),
+    titleLarge: fix(base.titleLarge),
+    titleMedium: fix(base.titleMedium),
+    titleSmall: fix(base.titleSmall),
+    bodyLarge: fix(base.bodyLarge),
+    bodyMedium: fix(base.bodyMedium),
+    bodySmall: fix(base.bodySmall),
+    labelLarge: fix(base.labelLarge),
+    labelMedium: fix(base.labelMedium),
+    labelSmall: fix(base.labelSmall),
+  );
+}
+
 ThemeData medicusTheme({AppColorTheme palette = AppColorTheme.violet}) {
   final spec = paletteSpecFor(palette);
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
+    fontFamily: 'Cairo',
+    fontFamilyFallback: const ['Cairo', 'Segoe UI', 'Arial'],
     colorScheme: ColorScheme.fromSeed(
       seedColor: spec.primary,
       primary: spec.primary,
@@ -226,11 +254,7 @@ ThemeData medicusTheme({AppColorTheme palette = AppColorTheme.violet}) {
         borderSide: BorderSide(color: spec.border),
       ),
     ),
-    textTheme: ThemeData.light().textTheme.apply(
-          bodyColor: MC.text,
-          displayColor: MC.text,
-          fontFamilyFallback: const ['Cairo', 'Tajawal', 'Segoe UI', 'Arial'],
-        ),
+    textTheme: _arabicSafeTextTheme(ThemeData.light().textTheme, MC.text),
   );
 }
 
@@ -239,6 +263,8 @@ ThemeData medicusDarkTheme({AppColorTheme palette = AppColorTheme.violet}) {
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
+    fontFamily: 'Cairo',
+    fontFamilyFallback: const ['Cairo', 'Segoe UI', 'Arial'],
     colorScheme: ColorScheme.fromSeed(
       seedColor: spec.darkAccent,
       primary: spec.darkAccent,
@@ -280,11 +306,7 @@ ThemeData medicusDarkTheme({AppColorTheme palette = AppColorTheme.violet}) {
         borderSide: BorderSide(color: spec.darkBorder),
       ),
     ),
-    textTheme: ThemeData.dark().textTheme.apply(
-          bodyColor: MC.darkText,
-          displayColor: MC.darkText,
-          fontFamilyFallback: const ['Cairo', 'Tajawal', 'Segoe UI', 'Arial'],
-        ),
+    textTheme: _arabicSafeTextTheme(ThemeData.dark().textTheme, MC.darkText),
   );
 }
 
