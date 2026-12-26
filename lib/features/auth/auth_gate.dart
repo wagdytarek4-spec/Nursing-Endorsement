@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -571,74 +572,367 @@ class _BiometricLockPageState extends State<BiometricLockPage> {
   }
 }
 
-class PendingPage extends StatelessWidget {
+class PendingPage extends StatefulWidget {
   const PendingPage({super.key});
 
   @override
+  State<PendingPage> createState() => _PendingPageState();
+}
+
+class _PendingPageState extends State<PendingPage> {
+  bool _busy = false;
+  String? _statusNote;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureUserDocExists();
+  }
+
+  Future<void> _ensureUserDocExists() async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return;
+    final ref = FirebaseFirestore.instance.collection('users').doc(u.uid);
+    try {
+      final doc = await ref.get();
+      if (!doc.exists) {
+        await ref.set({
+          'name': (u.displayName ?? '').trim(),
+          'email': u.email ?? '',
+          'approved': false,
+          'role': UserRole.nurse.storageKey,
+          'allDepts': false,
+          'allowedDepts': <String>[],
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        if (mounted) {
+          setState(() {
+            _statusNote =
+                'Your access request has been submitted to the admin.';
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _statusNote = 'Could not verify request status: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _busy = true;
+      _statusNote = null;
+    });
+    try {
+      final u = FirebaseAuth.instance.currentUser;
+      await u?.reload();
+      await _ensureUserDocExists();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _statusNote = 'Refresh failed: $e');
+      }
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final u = FirebaseAuth.instance.currentUser;
+    final displayName = (u?.displayName ?? '').trim();
+    final email = (u?.email ?? '').trim();
+
     return Scaffold(
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.hourglass_top, size: 56),
-            const SizedBox(height: 16),
-            const Text(
-              'Waiting for approval',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Your account was created. An admin must approve it before you can view patient data.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: () async {
-                await patientStore.stop();
-                await appState.stop();
-                await FirebaseAuth.instance.signOut();
-              },
-              child: const Text('Sign out'),
-            ),
-          ]),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.hourglass_top, size: 56),
+              const SizedBox(height: 16),
+              const Text(
+                'Waiting for approval',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              if (displayName.isNotEmpty)
+                Text(
+                  displayName,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              if (email.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  email,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: MC.mutedOf(context),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              const Text(
+                'Your account was created. An admin must approve it and assign your department(s) before you can view patient data.',
+                textAlign: TextAlign.center,
+              ),
+              if (_statusNote != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _statusNote!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: MC.accentOf(context),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _refresh,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text(_busy ? 'Refreshing...' : 'Refresh status'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () async {
+                      await patientStore.stop();
+                      await appState.stop();
+                      await FirebaseAuth.instance.signOut();
+                    },
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ]),
+          ),
         ),
       ),
     );
   }
 }
 
-class AccountPage extends StatelessWidget {
+class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  bool _refreshingAuth = false;
+  bool _sendingReset = false;
+  int _verifyCooldownSec = 0;
+  Timer? _cooldownTimer;
+  late final Stream<User?> _userStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _userStream = FirebaseAuth.instance.userChanges();
+  }
+
+  @override
+  void dispose() {
+    _cooldownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startVerifyCooldown() {
+    _cooldownTimer?.cancel();
+    setState(() => _verifyCooldownSec = 30);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_verifyCooldownSec <= 1) {
+        t.cancel();
+        setState(() => _verifyCooldownSec = 0);
+      } else {
+        setState(() => _verifyCooldownSec--);
+      }
+    });
+  }
+
+  Future<void> _refreshVerification() async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return;
+    setState(() => _refreshingAuth = true);
+    try {
+      await u.reload();
+      if (mounted) {
+        final verified =
+            FirebaseAuth.instance.currentUser?.emailVerified == true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              verified
+                  ? 'Email verified!'
+                  : 'Still not verified yet. Check your inbox and try again.',
+            ),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not refresh status: ${e.message ?? e.code}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh status: $e')),
+        );
+      }
+    }
+    if (mounted) setState(() => _refreshingAuth = false);
+  }
+
+  Future<void> _sendVerification(User u) async {
+    try {
+      await u.sendEmailVerification();
+      _startVerifyCooldown();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('Verification email sent. Check your inbox (and spam).'),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not send verification email: ${e.message ?? e.code}',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send verification email: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendPasswordReset(String email) async {
+    if (email.trim().isEmpty) return;
+    setState(() => _sendingReset = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Password reset link sent to ${email.trim()}.'),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not send reset link: ${e.message ?? e.code}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send reset link: $e')),
+        );
+      }
+    }
+    if (mounted) setState(() => _sendingReset = false);
+  }
+
+  Future<void> _handleSignOut() async {
+    if (patientStore.hasPendingSaves) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Unsaved changes'),
+          content: const Text(
+            'Some patient edits are still waiting to sync. Sign out anyway or cancel to stay online until they save?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Sign out anyway'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+    await patientStore.stop();
+    await appState.stop();
+    await FirebaseAuth.instance.signOut();
+  }
 
   Future<void> _editName(BuildContext context) async {
     final ctrl = TextEditingController(text: appState.currentUserName);
-    final ok = await showDialog<bool>(
+    String? dialogErr;
+    final trimmed = await showDialog<String>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Display name'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Your name'),
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: const Text('Display name'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Your name',
+              errorText: dialogErr,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v = ctrl.text.trim();
+                if (v.length < 2) {
+                  setD(() => dialogErr = 'Enter at least 2 characters');
+                  return;
+                }
+                Navigator.pop(d, v);
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
-    final trimmed = ctrl.text.trim();
     ctrl.dispose();
-    if (ok == true && trimmed.isNotEmpty) {
-      await appState.updateDisplayName(trimmed);
-    }
+    if (trimmed == null) return;
+    final err = await appState.updateDisplayName(trimmed);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? 'Display name updated to "$trimmed".')),
+    );
   }
 
   Widget _onOffPill({
@@ -829,10 +1123,16 @@ class AccountPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final u = FirebaseAuth.instance.currentUser;
-    return ListenableBuilder(
-      listenable: appState,
-      builder: (context, _) {
+    return StreamBuilder<User?>(
+      stream: _userStream,
+      initialData: FirebaseAuth.instance.currentUser,
+      builder: (context, userSnap) {
+        final u = userSnap.data;
+        final verified = u?.emailVerified == true;
+        final email = u?.email ?? '';
+        return ListenableBuilder(
+          listenable: appState,
+          builder: (context, _) {
         final role = appState.currentRole;
         final accent = MC.accentOf(context);
         final muted = MC.mutedOf(context);
@@ -932,6 +1232,22 @@ class AccountPage extends StatelessWidget {
                                 : appState.accessibleDepartments
                                     .map((d) => d.name)
                                     .join(', '),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            verified ? 'Verified ✓' : 'Unverified',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -1188,32 +1504,43 @@ class AccountPage extends StatelessWidget {
 
             // 5. Account actions
             Wrap(spacing: 8, runSpacing: 8, children: [
-              if (u != null && u.emailVerified != true)
+              if (u != null && !verified) ...[
                 FilledButton.icon(
-                  onPressed: () async {
-                    await u.sendEmailVerification();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Verification email sent')),
-                      );
-                    }
-                  },
+                  onPressed: _verifyCooldownSec > 0
+                      ? null
+                      : () => _sendVerification(u),
                   icon: const Icon(Icons.mark_email_read_outlined, size: 17),
-                  label: const Text('Send verification email'),
+                  label: Text(
+                    _verifyCooldownSec > 0
+                        ? 'Resend in ${_verifyCooldownSec}s'
+                        : 'Send verification email',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _refreshingAuth ? null : _refreshVerification,
+                  icon: const Icon(Icons.refresh, size: 17),
+                  label: Text(_refreshingAuth ? 'Checking...' : 'Refresh status'),
+                ),
+              ],
+              if (email.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed:
+                      _sendingReset ? null : () => _sendPasswordReset(email),
+                  icon: const Icon(Icons.lock_reset_outlined, size: 17),
+                  label: Text(
+                    _sendingReset ? 'Sending...' : 'Send password reset link',
+                  ),
                 ),
               OutlinedButton.icon(
-                onPressed: () async {
-                  await patientStore.stop();
-                  await appState.stop();
-                  await FirebaseAuth.instance.signOut();
-                },
+                onPressed: _handleSignOut,
                 icon: const Icon(Icons.logout),
                 label: const Text('Sign out'),
               ),
             ]),
           ],
         );
+      },
+    );
       },
     );
   }
@@ -1846,12 +2173,12 @@ class ApprovalsPage extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text(
+                Text(
                   'Staff Access & Roles',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: MC.navy,
+                    color: MC.headingOf(context),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1865,8 +2192,10 @@ class ApprovalsPage extends StatelessWidget {
                           const SizedBox(width: 6),
                           Text(
                             r.description,
-                            style: const TextStyle(
-                                fontSize: 11.5, color: MC.muted),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: MC.mutedOf(context),
+                            ),
                           ),
                         ]),
                     ]),
@@ -1899,6 +2228,9 @@ class _StaffAccessCard extends StatelessWidget {
     final name = (data['name'] ?? '').toString().trim();
     final approved = data['approved'] == true;
     final isOwner = isBootstrapAdminEmail(email);
+    final isSelf =
+        doc.id == appState.currentUid && appState.currentUid.isNotEmpty;
+    final isProtected = isOwner || isSelf;
     final role = UserRole.fromString(
       data['role']?.toString(),
       isBootstrapAdmin: isOwner,
@@ -1950,9 +2282,11 @@ class _StaffAccessCard extends StatelessWidget {
                         Text(
                           isOwner
                               ? 'Primary Admin (Protected)'
-                              : approved
-                                  ? 'Approved'
-                                  : 'Waiting for approval',
+                              : isSelf
+                                  ? 'Your account (Protected — ask another admin to change your access)'
+                                  : approved
+                                      ? 'Approved'
+                                      : 'Waiting for approval',
                           style: TextStyle(
                             fontSize: 12,
                             color: approved || isOwner
@@ -1969,7 +2303,7 @@ class _StaffAccessCard extends StatelessWidget {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (!isOwner)
+                      if (!isProtected)
                         SizedBox(
                           width: 155,
                           child: DropdownButtonFormField<UserRole>(
@@ -1996,7 +2330,7 @@ class _StaffAccessCard extends StatelessWidget {
                             },
                           ),
                         ),
-                      if (!isOwner && !approved)
+                      if (!isProtected && !approved)
                         FilledButton(
                           onPressed: !hasDeptAccess
                               ? null
@@ -2009,13 +2343,13 @@ class _StaffAccessCard extends StatelessWidget {
                                   }),
                           child: const Text('Approve'),
                         ),
-                      if (!isOwner && approved)
+                      if (!isProtected && approved)
                         OutlinedButton(
                           onPressed: () =>
                               doc.reference.update({'approved': false}),
                           child: const Text('Revoke'),
                         ),
-                      if (!isOwner)
+                      if (!isProtected)
                         IconButton(
                           tooltip: 'Delete account request',
                           icon: const Icon(Icons.delete_outline),
@@ -2051,45 +2385,51 @@ class _StaffAccessCard extends StatelessWidget {
                     FilterChip(
                       label: const Text('All Departments'),
                       selected: allDepts,
-                      onSelected: (checked) async {
-                        final err = await appState.updateUserDepartmentAccess(
-                          doc.id,
-                          allDepts: checked,
-                          allowedDepts: checked
-                              ? const []
-                              : (allowedDepts.isNotEmpty
-                                  ? allowedDepts
-                                  : [AppState.defaultDeptId]),
-                        );
-                        if (err != null && context.mounted) {
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(SnackBar(content: Text(err)));
-                        }
-                      },
+                      onSelected: isSelf
+                          ? null
+                          : (checked) async {
+                              final err =
+                                  await appState.updateUserDepartmentAccess(
+                                doc.id,
+                                allDepts: checked,
+                                allowedDepts: checked
+                                    ? const []
+                                    : (allowedDepts.isNotEmpty
+                                        ? allowedDepts
+                                        : [AppState.defaultDeptId]),
+                              );
+                              if (err != null && context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(content: Text(err)));
+                              }
+                            },
                     ),
                     for (final dept in depts)
                       FilterChip(
                         label: Text(dept.name),
                         selected: allDepts || allowedDepts.contains(dept.id),
-                        onSelected: (checked) async {
-                          final next = allDepts
-                              ? depts.map((d) => d.id).toSet()
-                              : allowedDepts.toSet();
-                          if (checked) {
-                            next.add(dept.id);
-                          } else {
-                            next.remove(dept.id);
-                          }
-                          final err = await appState.updateUserDepartmentAccess(
-                            doc.id,
-                            allDepts: false,
-                            allowedDepts: next.toList(),
-                          );
-                          if (err != null && context.mounted) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(SnackBar(content: Text(err)));
-                          }
-                        },
+                        onSelected: isSelf
+                            ? null
+                            : (checked) async {
+                                final next = allDepts
+                                    ? depts.map((d) => d.id).toSet()
+                                    : allowedDepts.toSet();
+                                if (checked) {
+                                  next.add(dept.id);
+                                } else {
+                                  next.remove(dept.id);
+                                }
+                                final err =
+                                    await appState.updateUserDepartmentAccess(
+                                  doc.id,
+                                  allDepts: false,
+                                  allowedDepts: next.toList(),
+                                );
+                                if (err != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(err)));
+                                }
+                              },
                       ),
                   ],
                 ),

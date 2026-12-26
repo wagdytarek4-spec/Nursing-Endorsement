@@ -1256,24 +1256,40 @@ class AppState extends ChangeNotifier {
     _unloadDisposer = null;
   }
 
-  Future<void> updateDisplayName(String name) async {
+  /// Updates the signed-in user's display name in Firebase Auth, Firestore, and presence.
+  /// Returns `null` on success, or a user-facing error message if saving fails.
+  Future<String?> updateDisplayName(String name) async {
     final clean = name.trim();
-    if (clean.isEmpty) return;
-    _userName = clean;
+    if (clean.isEmpty) return 'Display name cannot be empty';
     final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      try {
-        await user.updateDisplayName(clean);
-      } catch (_) {}
-      try {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({'name': clean, 'email': user.email}, SetOptions(merge: true));
-      } catch (_) {}
-      await _updatePresence(online: true);
+    if (user == null) return 'Not signed in';
+
+    final previousName = _userName;
+    _userName = clean;
+    String? errorMessage;
+    try {
+      await user.updateDisplayName(clean);
+    } catch (e) {
+      errorMessage = 'Could not update profile name: $e';
     }
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .set({'name': clean, 'email': user.email}, SetOptions(merge: true));
+    } catch (e) {
+      errorMessage ??= 'Could not save display name to database: $e';
+    }
+
+    if (errorMessage != null) {
+      _userName = previousName;
+      notifyListeners();
+      return errorMessage;
+    }
+
+    await _updatePresence(online: true);
     notifyListeners();
+    return null;
   }
 
   Future<String?> updateUserRole(String targetUid, UserRole newRole) async {
